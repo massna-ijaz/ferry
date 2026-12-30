@@ -323,6 +323,24 @@ def test_background_with_trouble(boat, google, site, drive):
     assert boat.transfers()[0].done
 
 
+def test_cancelled_while_a_part_is_on_its_way(boat, google, site):
+    """The run that is at work notices it, and the transfer does not come back as a failed one."""
+    site.files.update({"/a": DATA, "/b": DATA})
+
+    def cancel_meanwhile(job):
+        google.tell("/meanwhile", json.dumps({"key": KEY, "action": "cancel", "id": job.id}))
+
+    first, second = boat.start(site.at + "/a"), boat.start(site.at + "/b")
+    cancel_meanwhile(first)
+    assert google.tell("/minute") == "0"
+    assert [(one.id, one.done) for one in boat.transfers()] == [(second.id, True)]
+
+    cancel_meanwhile(boat.start(site.at + "/a"))
+    with pytest.raises(FerryError, match="somebody cancelled this transfer"):
+        boat.send(site.at + "/a")
+    assert [one.id for one in boat.transfers()] == [second.id]
+
+
 def test_background_goes_on_after_the_limit_on_the_speed(boat, google, site, drive):
     site.files.update({"/a": DATA, "/b": DATA})
     boat.start(site.at + "/a")

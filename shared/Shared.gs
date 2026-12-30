@@ -19,3 +19,16 @@ function allowed_() {
     throw stop_('login', 'Ferry does not have all permissions at Google yet');
   }
 }
+
+// The button "Disconnect": stops everything, forgets it, and gives the permission back.
+function leave_() {
+  jobs_().forEach(function (job) {
+    try {
+      cancel_(job);
+    } catch (error) { /* Then the drive forgets the unfinished file by itself. */ }
+  });
+  unwatch_();
+  store_().deleteAllProperties();
+  ScriptApp.invalidateAuth();
+  return {};
+}

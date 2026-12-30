@@ -18,6 +18,7 @@ function doPost(e) {
     var ask = JSON.parse(e.postData.contents);
     unlock_(ask, e.postData.type);
     var actions = { hello: hello_, start: start_, work: work_, list: list_, cancel: cancel_ };
+    if (SHARED) actions.leave = leave_;
     if (!actions.hasOwnProperty(ask.action)) throw stop_('script', 'the script does not know the action ' + ask.action);
     answer = actions[ask.action](ask);
   } catch (error) {
@@ -85,7 +86,7 @@ function start_(ask) {
     job.background = true;
     watch_();
   }
-  save_(job);
+  save_(job, true);
   return view_(job);
 }
 
@@ -153,6 +154,7 @@ function ferryTick() {
         var file = move_(job, null, LARGEST, left);
         if (file) finish_(job, file);
       } catch (error) {
+        if (!known_(job)) continue;  // Somebody cancelled it in the meantime.
         var full = error.kind === 'quota' || error.kind === 'bandwidth';  // Google allows no more for now, for any file.
         if (!full) job.failures = (job.failures || 0) + 1;
         if (!full && (error.kind !== 'retry' || job.failures > TRIES)) {
@@ -509,7 +511,13 @@ function load_(id) {
   return JSON.parse(text);
 }
 
-function save_(job) {
+function known_(job) {
+  return !!store_().getProperty('job:' + job.id);
+}
+
+// A transfer that somebody cancels while a run is at work must not come back.
+function save_(job, fresh) {
+  if (!fresh && !known_(job)) throw stop_('unknown', 'somebody cancelled this transfer');
   store_().setProperty('job:' + job.id, JSON.stringify(job));
 }
 

@@ -128,6 +128,18 @@ def test_closed_window_means_this_computer(ready, link):
     assert ready.saved("big.zip") == DATA
 
 
+def test_two_downloads_at_once(ready, link, site, boat):
+    site.files["/c.zip"] = DATA
+    ready.click(link)
+    ready.step("wait", "ask.html#1", "return document.getElementById('file').textContent.startsWith('big.zip')")
+    ready.click(link.replace("big.zip", "c.zip"))
+    ready.step("wait", "ask.html#2", "return document.getElementById('file').textContent.startsWith('c.zip')")
+    for number in (1, 2):
+        ready.step("run", f"ask.html#{number}", "setTimeout(() => document.querySelector('[data-to=google]').click())")
+        ready.step("wait", f"ask.html#{number}", "return document.getElementById('say').textContent.startsWith('On its way')")
+    assert sorted(one.name for one in boat.transfers()) == ["big.zip", "c.zip"]
+
+
 def test_answer_after_a_minute(ready, link, site, boat):
     """Chrome waits only 15 seconds for an extension. Then it saves a small file that is there already, and a large one stays paused."""
     site.files["/large.zip"] = large = DATA * 200
@@ -232,6 +244,10 @@ def test_onedrive(ready, link, microsoft, google, site):
     google.tell("/minute")
     assert len(microsoft.files) == 2
 
+    ready.step("run", "setup.html", "document.getElementById('out').click()")
+    ready.step("wait", "setup.html", "return document.getElementById('told').textContent === 'You are signed out.' && document.getElementById('out').hidden")
+    assert ready.step("run", "background.js", "return (await chrome.storage.local.get('onedrive')).onedrive") is None
+
 
 def test_popup(ready, link, google, drive):
     ready.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
@@ -264,14 +280,83 @@ def test_does_not_ask_for_files_of_this_network(ready, link):
     assert ready.saved("big.zip") == DATA
 
 
-def test_connecting(chrome, google):
+def test_connecting_google(chrome, shared, link, site, drive):
+    """What somebody does who has never seen a script: one button, sign in, allow."""
+    chrome.store(shared=shared.at + "/exec")
+    chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    chrome.step("wait", "setup.html", "return document.getElementById('allow').textContent === 'Connect Google' && document.getElementById('microsoft').disabled")
+
+    chrome.step("run", "setup.html", "document.getElementById('allow').click()")
+    chrome.step("wait", "/signin", "return !!document.querySelector('button')")
+    chrome.step("run", "/signin", "setTimeout(close)")
+    chrome.step("wait", "setup.html", "return document.getElementById('said').textContent === 'The page of Google was closed before Ferry had your permission'")
+    assert chrome.step("run", "setup.html", "return document.getElementById('google').hidden")
+
+    chrome.step("run", "setup.html", "document.getElementById('allow').click()")
+    chrome.step("wait", "/signin", "return !!document.querySelector('button')")
+    chrome.step("run", "/signin", "document.querySelector('input').value = 'anna'; setTimeout(() => document.querySelector('button').click())")
+    for answer in ("no", "yes"):  # who leaves out a permission is asked again
+        chrome.step("wait", "/exec", f"const b = document.querySelector('[value={answer}]'); if (b) setTimeout(() => b.click()); return !!b")
+        chrome.step("run", "background.js", "await new Promise((done) => setTimeout(done, 300))")
+    chrome.step("wait", "setup.html", "return document.getElementById('who').textContent === 'Your files go to the folder “Ferry” in the Drive of anna@example.com.'")
+    chrome.step("gone", "/exec")
+    assert chrome.step("run", "setup.html", "return [document.getElementById('google').hidden, document.getElementById('share').hidden, document.getElementById('allow').textContent]") == [False, True, "Connect again"]
+
+    chrome.click(link)
+    chrome.choose("google")
+    chrome.says("On its way to Google Drive")
+    shared.tell("/minute")
+    (file,) = [file for file in drive.files.values() if file["name"] == "big.zip"]
+    assert (file["owner"], hashlib.sha256(file["data"]).hexdigest()) == ("anna", SHA)
+
+    shared.tell("/forget", "anna")
+    site.files["/c.zip"] = DATA
+    chrome.click(link.replace("big.zip", "c.zip"))
+    chrome.step("wait", "ask.html", "return document.getElementById('file').textContent.startsWith('c.zip')")
+    chrome.choose("google")
+    chrome.says("Ferry needs your permission at Google again")
+
+
+def test_disconnecting_google(chrome, shared, link, drive):
+    chrome.store(shared=shared.at + "/exec", url=shared.at + "/exec")
+    chrome.step("open", url=shared.at + "/signin")
+    chrome.step("wait", "/signin", "return !!document.querySelector('button')")
+    chrome.step("run", "/signin", "document.querySelector('input').value = 'anna'; setTimeout(() => document.querySelector('button').click())")
+    chrome.step("wait", "/exec", "const b = document.querySelector('[value=yes]'); if (b) setTimeout(() => b.click()); return !!b")
+    chrome.step("wait", "/exec", "return document.title === 'Ferry is connected'")
+    chrome.click(link)
+    chrome.choose("google")
+    chrome.says("On its way to Google Drive")
+    chrome.step("gone", "ask.html")
+    assert json.loads(shared.tell("/store"))["people"]["anna"] != []
+
+    chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    chrome.step("wait", "setup.html", "return !document.getElementById('leave').hidden")
+    chrome.step("run", "setup.html", "document.getElementById('leave').click()")
+    chrome.step("wait", "setup.html", "return document.getElementById('said').textContent === 'Ferry is disconnected. Your files stay in your Drive.'")
+    assert (json.loads(shared.tell("/store"))["people"]["anna"], drive.sessions) == ([], {})
+    assert chrome.step("run", "setup.html", "return [document.getElementById('leave').hidden, document.getElementById('allow').textContent]") == [True, "Connect Google"]
+    assert chrome.step("run", "background.js", "return [await chrome.action.getBadgeText({}), await chrome.alarms.getAll()]") == ["", []]
+    chrome.click(link)
+    assert chrome.saved("big.zip") == DATA
+
+
+def test_signed_out_of_google(chrome, shared):
+    chrome.store(shared=shared.at + "/exec", url=shared.at + "/exec")
+    code = "const { ask } = await import(chrome.runtime.getURL('ferry.js')); return ask('list').catch((error) => [error.kind, error.message])"
+    chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    kind, message = chrome.step("run", "setup.html", code)
+    assert kind == "retry" and "signed in to Google" in message
+
+
+def test_connecting_a_script_of_your_own(chrome, google):
     chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
     chrome.step("wait", "setup.html", "return !!document.getElementById('microsoft') && document.getElementById('onedrive').hidden")
     code = "document.getElementById('url').value = 'https://example.com/'; document.querySelector('#connect button').click()"
-    chrome.step("wait", "setup.html", f"const said = document.getElementById('said'); if (!said.textContent) {{ {code} }} return said.textContent.startsWith('This is not')")
+    chrome.step("wait", "setup.html", f"const said = document.getElementById('tried'); if (!said.textContent) {{ {code} }} return said.textContent.startsWith('This is not')")
     # The real address is checked in the tests of the Python side. Here the script is a stand-in, so its address has to be let in.
     code = f"const {{ ask }} = await import('./ferry.js'); return ask('hello', {{}}, {{ url: '{google.at}/exec', key: 'new' }})"
-    assert chrome.step("run", "setup.html", code) == {"version": 1}
+    assert chrome.step("run", "setup.html", code) == {"version": 1, "account": "the-owner@example.com"}
     code = f"const {{ ask }} = await import('./ferry.js'); return ask('list', {{}}, {{ url: '{google.at}/exec', key: 'other' }}).catch((error) => [error.kind, error.message])"
     kind, message = chrome.step("run", "setup.html", code)
     assert kind == "key" and "delete the script property “key”" in message

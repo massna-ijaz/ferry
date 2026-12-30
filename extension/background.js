@@ -27,8 +27,10 @@ async function catchDownload(item, suggest) {
   const question = { id: item.id, name: item.filename.split(/[\\/]/).pop(), size: sizeOf(item), urls: [...new Set([item.url, item.finalUrl || item.url])] };
   waiting.set(item.id, suggest);
   await chrome.storage.session.set({ [`ask:${item.id}`]: question });
-  const { left = 0, top = 0, width = 1280 } = await chrome.windows.getLastFocused().catch(() => ({}));
-  const box = await chrome.windows.create({ url: `ask.html#${item.id}`, type: 'popup', width: 520, height: 660, left: Math.max(0, Math.round(left + (width - 520) / 2)), top: Math.max(0, top + 60) });
+  const { left = 0, top = 0, width = 1280 } = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => ({}));
+  const window = { url: `ask.html#${item.id}`, type: 'popup', width: 520, height: 660 };
+  const box = await chrome.windows.create({ ...window, left: Math.max(0, Math.round(left + (width - 520) / 2)), top: Math.max(0, top + 60) })
+    .catch(() => chrome.windows.create(window)); // Chrome refuses a place outside of the screen
   await chrome.storage.session.set({ [`window:${box.id}`]: item.id });
 }
 

@@ -82,6 +82,12 @@ progress::-webkit-progress-value { background: var(--yellow); }
 .setup .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .setup form.row input { flex: 1 1 20rem; width: auto; }
 .setup .say { min-height: 0; }
+.setup .say:empty { margin: 0; }
+.setup .hint { margin-top: 14px; max-width: 62ch; font-size: 15px; color: var(--soft); }
+.setup .hint ol { gap: 3px; margin: 4px 0 0; }
+.setup details { padding: 22px 0; border-top: 1px solid var(--line); }
+.setup summary { cursor: pointer; font-weight: 650; }
+.setup summary + p { margin-top: 12px; }
 #share { margin-top: 16px; }
 .setup select { width: auto; margin-top: 8px; padding-right: 2em; }
 @media (prefers-reduced-motion: reduce) { .boat, .boat g, .sign { transition: none !important; animation: none; } }

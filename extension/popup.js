@@ -47,5 +47,5 @@ if (ready.google) {
   await refresh();
   setInterval(refresh, 10000);
 } else {
-  files.append(make('li', {}, make('p', { textContent: 'Ferry needs a small script in your Google account first.' }), make('a', { href: 'setup.html', target: '_blank', textContent: 'Connect it' })));
+  files.append(make('li', {}, make('p', { textContent: 'Connect your Google account first. It takes a minute.' }), make('a', { href: 'setup.html', target: '_blank', textContent: 'Connect Google' })));
 }

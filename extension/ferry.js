@@ -1,11 +1,13 @@
-// Talks to your Ferry script at Google and to OneDrive. The logins stay in this browser.
+// Talks to the Ferry script at Google and to OneDrive. The logins stay in this browser.
 
 export const NAMES = { computer: 'This computer', google: 'Google Drive', onedrive: 'OneDrive' };
 export const VERSION = 1;
 
 const SCRIPT = /^https:\/\/script\.google\.com\/(?:a\/)?macros\/(?:[\w.-]+\/)?s\/[\w-]+\/exec$/;
 const DEFAULTS = {
-  url: '', key: '', // the script, and the key that it answers to
+  // The script behind the button “Connect Google”. Google runs it as whoever is signed in, in their own account.
+  shared: 'https://script.google.com/macros/s/AKfycbxd6JQ7plAeQea65gk2MwSidxyH-pvcDavi0n7w8XKHeNRzE3anNznFzfbQQIEjqWTp/exec',
+  url: '', key: '', account: '', // the script in use, the key if it is one of your own, and whose Drive gets the files
   onedrive: null, // the login at Microsoft
   smallest: 0, // ask only for files of this many bytes or more; -1 never asks
   microsoft: { app: 'b2c6726d-29bd-4c21-8277-3461732e23f1', login: 'https://login.microsoftonline.com/common/oauth2/v2.0/', drive: 'https://graph.microsoft.com/v1.0/me/drive/' },
@@ -36,20 +38,25 @@ export class Refused extends Error {
 // ---- The script at Google
 
 export async function ask(action, more = {}, { url, key } = {}) {
-  if (!url) ({ url, key } = await settings());
-  if (!url) throw new Refused('Ferry does not know your script yet. Open the settings of Ferry');
+  const known = await settings();
+  if (!url) ({ url, key } = known);
+  if (!url) throw new Refused('Ferry is not connected to Google yet. Open the settings of Ferry');
+  const shared = url === known.shared;
   let text;
   try {
-    const response = await fetch(url, { method: 'POST', credentials: 'omit', headers: { 'Content-Type': 'text/plain' }, body: JSON.stringify({ key, action, ...more }) });
+    const response = await fetch(url, {
+      method: 'POST', credentials: shared ? 'include' : 'omit', headers: { 'Content-Type': shared ? 'application/json' : 'text/plain' }, body: JSON.stringify({ key, action, ...more }),
+    });
     if (!response.ok) throw new Refused(`Google answers with the error ${response.status}`, response.status >= 500 ? 'retry' : 'script');
     text = await response.text();
   } catch (error) {
-    throw error instanceof Refused ? error : new Refused('There is no connection to your script', 'retry');
+    throw error instanceof Refused ? error : new Refused(shared ? 'Google does not answer. Are you online, and signed in to Google in this browser?' : 'There is no connection to your script', 'retry');
   }
   let answer;
   try {
     answer = JSON.parse(text);
   } catch {
+    if (shared) throw new Refused('Ferry needs your permission at Google again. Open the settings of Ferry and press “Connect again”', 'login');
     throw new Refused('Google shows a page instead of the answer of the script. In the deployment, “Execute as” has to be “Me” and “Who has access” has to be “Anyone”');
   }
   if (answer.kind === 'key') answer.error += '. Copy the line from the computer where Ferry works (“Copy the line” in the settings there, or “ferry setup --show”) and paste it in the settings here. If it is lost, delete the script property “key” in the Project Settings of your script, and connect again';
@@ -57,15 +64,50 @@ export async function ask(action, more = {}, { url, key } = {}) {
   return answer;
 }
 
-// Takes the address of a new script, or the longer one with a key that another computer shows.
+// Opens the shared script. Google asks who you are and whether Ferry may work for you, and from then on the script answers.
+export async function connectGoogle() {
+  const { shared } = await settings();
+  const hello = () => ask('hello', {}, { url: shared }).catch((error) => {
+    if (error.kind !== 'login' && error.kind !== 'retry') throw error;
+  });
+  let answer = await hello();
+  if (!answer) {
+    const { id } = await chrome.tabs.create({ url: shared, openerTabId: (await chrome.tabs.getCurrent())?.id });
+    for (let open = true; !answer; answer = await hello()) {
+      if (!open) throw new Refused('The page of Google was closed before Ferry had your permission', 'login');
+      await new Promise((done) => { setTimeout(done, 2000); });
+      open = await chrome.tabs.get(id).then(() => true, () => false);
+    }
+    await chrome.tabs.remove(id).catch(() => {});
+  }
+  await use(shared, '', answer);
+}
+
+// The shared script deletes what it knows about you and gives the permission back.
+export async function leaveGoogle() {
+  const { url, shared } = await settings();
+  if (url === shared) {
+    await ask('leave').catch((error) => {
+      if (error.kind !== 'login') throw error; // otherwise the permission is gone already
+    });
+  }
+  await change({ url: '', key: '', account: '', active: [] });
+  await chrome.alarms.clear('look');
+  await chrome.action.setBadgeText({ text: '' });
+}
+
+async function use(url, key, { version, account = '' }) {
+  if (version !== VERSION) throw new Refused('This script is from another version of Ferry');
+  await change({ url, key, account });
+}
+
+// Takes the address of a script of your own, or the longer one with a key that another computer shows.
 export async function connect(text) {
   const [url, given] = text.trim().split('#');
   if (!SCRIPT.test(url)) throw new Refused('This is not the address of a web app. It looks like https://script.google.com/macros/s/.../exec');
   const old = await settings();
   const key = given || (old.url === url && old.key) || btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\W/g, '');
-  const { version } = await ask('hello', {}, { url, key });
-  if (version !== VERSION) throw new Refused('This script is from another version of Ferry. Paste the new one and deploy it again');
-  await change({ url, key });
+  await use(url, key, await ask('hello', {}, { url, key }));
 }
 
 // Hands a link over. Google goes on with it, also when this computer is off.

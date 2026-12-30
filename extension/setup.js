@@ -1,11 +1,25 @@
-import { change, connect, drives, settings, signIn } from './ferry.js';
+import { change, connect, connectGoogle, drives, leaveGoogle, settings, signIn } from './ferry.js';
 
+const WORKS = 'It works. Start a download, and Ferry asks where it should go.';
 const at = (id) => document.getElementById(id);
 
 async function show() {
-  const ready = await drives();
-  at('google').hidden = at('share').hidden = !ready.google;
+  const ready = await drives(), { url, shared, account, onedrive } = await settings();
+  at('google').hidden = !ready.google;
+  at('hint').hidden = url === shared;
+  at('allow').textContent = url === shared ? 'Connect again' : 'Connect Google';
+  at('allow').className = url === shared ? 'plain' : 'main';
+  at('leave').hidden = !ready.google;
+  at('who').textContent = ready.google ? `Your files go to the folder “Ferry” in the Drive ${account ? `of ${account}` : 'of your script'}.`
+    : 'Google fetches your files, so Ferry needs your permission there. It sees only the files that it puts into your Drive itself.';
   at('onedrive').hidden = !ready.onedrive;
+  at('where').textContent = ready.onedrive ? 'Files can also go to the folder “Apps/Ferry” in your OneDrive.'
+    : 'Only if you want files there too. Google fetches them and hands them over, so connect Google first. Ferry may use only its own folder.';
+  at('microsoft').disabled = !ready.google;
+  at('microsoft').textContent = ready.onedrive ? 'Sign in again' : 'Sign in to Microsoft';
+  at('microsoft').className = ready.onedrive ? 'plain' : 'main';
+  at('out').hidden = !onedrive;
+  at('share').hidden = !url || url === shared;
 }
 
 async function run(button, say, work, done) {
@@ -39,9 +53,12 @@ at('line').addEventListener('click', async () => {
 });
 at('connect').addEventListener('submit', (event) => {
   event.preventDefault();
-  run(event.submitter, at('said'), () => connect(at('url').value), 'It works. Start a download, and Ferry asks where it should go.');
+  run(event.submitter, at('tried'), () => connect(at('url').value), WORKS);
 });
+at('allow').addEventListener('click', () => run(at('allow'), at('said'), connectGoogle, WORKS));
+at('leave').addEventListener('click', () => run(at('leave'), at('said'), leaveGoogle, 'Ferry is disconnected. Your files stay in your Drive.'));
 at('microsoft').addEventListener('click', () => run(at('microsoft'), at('told'), () => signIn(), 'You are signed in.'));
+at('out').addEventListener('click', () => run(at('out'), at('told'), () => change({ onedrive: null }), 'You are signed out.'));
 at('smallest').value = (await settings()).smallest;
 at('smallest').addEventListener('change', () => change({ smallest: Number(at('smallest').value) }));
 chrome.storage.onChanged.addListener(show);

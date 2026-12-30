@@ -95,26 +95,28 @@ class Drive(Server):
 
     def __init__(self):
         super().__init__()
-        self.files, self.sessions, self.trouble, self.puts = {}, {}, [], []
+        self.files, self.sessions, self.trouble, self.puts, self.closed = {}, {}, [], [], set()
         self.quota, self.takes, self.slow_checksums = {"limit": str(15 * 1024**3), "usage": "0"}, None, 0
 
     def answer(self, method: str, path: str, headers: Message, body: bytes):
         path, _, query = path.partition("?")
         if path.startswith("/session/"):
             return self.part(method, path, headers["Content-Range"], body)
-        if headers["Authorization"] != "Bearer token-of-the-owner":
+        who = re.fullmatch(r"Bearer token-of-([\w-]+)", headers["Authorization"] or "")
+        if not who:
             return self.say(401, {"error": {"message": "Login Required."}})
+        owner = who[1]
         if path == "/drive/v3/about":
-            return self.say(200, {"storageQuota": self.quota})
+            return self.say(200, {"storageQuota": self.quota, "user": {"emailAddress": f"{owner}@example.com"}})
         if path == "/upload/drive/v3/files":
             assert query == "uploadType=resumable"
             session = f"/session/{len(self.sessions)}"
-            self.sessions[session] = {"data": bytearray(), "size": int(headers["X-Upload-Content-Length"]), **json.loads(body)}
+            self.sessions[session] = {"data": bytearray(), "size": int(headers["X-Upload-Content-Length"]), "owner": owner, **json.loads(body)}
             return 200, [("Location", self.at + session)], b""
         if method == "POST" and path == "/drive/v3/files":
-            return self.say(200, {"id": self.add({"data": b"", **json.loads(body)})})
+            return self.say(200, {"id": self.add({"data": b"", "owner": owner, **json.loads(body)})})
         found = self.files.get(path.removeprefix("/drive/v3/files/"))
-        if not found:
+        if not found or found["owner"] != owner:
             return self.say(404, {"error": {"message": "File not found."}})
         about = {"id": found["id"], "name": found["name"], "size": str(len(found["data"])), "trashed": found.get("trashed", False)}
         about["webViewLink"] = f"https://drive.google.com/file/d/{found['id']}/view"
@@ -128,9 +130,10 @@ class Drive(Server):
     def part(self, method: str, path: str, range_: str, body: bytes):
         session = self.sessions.get(path)
         if session is None:
-            return 404, [], b""
+            return self.say(499, {"error": {"message": "clientClosedRequest"}}) if path in self.closed else (404, [], b"")
         if method == "DELETE":
             del self.sessions[path]
+            self.closed.add(path)
             return 499, [], b""
         data = session["data"]
         if match := re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", range_):
@@ -241,13 +244,13 @@ class Microsoft(Server):
 
 
 class Google:
-    def __init__(self, folder: Path, drive: Drive):
+    def __init__(self, folder: Path, drive: Drive, *shared: Path):
         node = shutil.which("node")
         if not node or not shutil.which("curl"):
             pytest.skip("the tests of the script need Node.js and curl")
         (folder / "Ferry.gs").write_text(ferry.script()["Ferry.gs"], "utf-8")
         here = Path(__file__).with_name("google.mjs")
-        self.process = subprocess.Popen([node, here, folder / "Ferry.gs", drive.at], stdout=subprocess.PIPE, text=True)
+        self.process = subprocess.Popen([node, here, folder / "Ferry.gs", drive.at, *shared], stdout=subprocess.PIPE, text=True)
         self.at = f"http://127.0.0.1:{self.process.stdout.readline().strip()}"
 
     def tell(self, path: str, body: str = "") -> str:
@@ -288,6 +291,15 @@ def home(tmp_path, monkeypatch):
 @pytest.fixture
 def google(tmp_path, drive):
     google = Google(tmp_path, drive)
+    yield google
+    google.process.kill()
+    google.process.wait()
+
+
+@pytest.fixture
+def shared(tmp_path, drive):
+    """The script behind the button “Connect Google”, which runs as whoever is signed in."""
+    google = Google(tmp_path, drive, Path(__file__).parent.parent / "shared" / "Shared.gs")
     yield google
     google.process.kill()
     google.process.wait()
