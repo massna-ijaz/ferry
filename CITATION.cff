@@ -1,0 +1,12 @@
+cff-version: 1.2.0
+message: "If you use Ferry in your work, please cite it."
+type: software
+title: "Ferry: files from a link to Google Drive"
+version: 0.1.0
+authors:
+  - family-names: Ijaz
+    given-names: Massna
+    affiliation: "Department of Computer Science, University of Gujrat, Pakistan"
+    orcid: "https://orcid.org/0009-0000-2109-1894"
+license: MIT
+repository-code: "https://github.com/massna-ijaz/ferry"

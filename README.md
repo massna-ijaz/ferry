@@ -1,0 +1,137 @@
+![Ferry, a Python library that sends large files from a link straight to Google Drive, by Massna Ijaz](https://raw.githubusercontent.com/massna-ijaz/ferry/main/assets/banner.jpg)
+
+# Ferry: save a file from a URL straight to Google Drive, in Python or Chrome
+
+[![PyPI](https://img.shields.io/pypi/v/massnaijaz-ferry)](https://pypi.org/project/massnaijaz-ferry/)
+[![Python](https://img.shields.io/pypi/pyversions/massnaijaz-ferry)](https://pypi.org/project/massnaijaz-ferry/)
+[![Tests](https://github.com/massna-ijaz/ferry/actions/workflows/tests.yml/badge.svg)](https://github.com/massna-ijaz/ferry/actions/workflows/tests.yml)
+
+Ferry is a Python library and command that sends a file from a link to your Google Drive. The file never passes through your computer: it goes from the site to Google's servers and from there to your Drive. With `--background` your computer can even be off. There is also an [extension for Chrome](#send-downloads-from-chrome-to-google-drive) that asks at every download where the file should go.
+
+On 30 December 2026 an image of Ubuntu of 3.8 GB went to my Google Drive this way. Not one byte of it came through my laptop, and its SHA-256 in Drive was the one that Ubuntu gives.
+
+It needs no server of mine and no cloud account. A small script in your own Google account ([Google Apps Script](https://developers.google.com/apps-script)) does the work, and it may use only the files that it creates itself.
+
+## Install
+
+```bash
+pip install massnaijaz-ferry
+```
+
+It needs Python 3.11 or newer and installs no other package.
+
+## Connect your Google account once
+
+```bash
+ferry setup
+```
+
+The command shows five steps: paste the script into a new Apps Script project, deploy it, and copy its address back. From then on the script answers only to your computer.
+
+## Send a file from a link to Google Drive
+
+```bash
+ferry send https://example.com/large.zip
+```
+
+The file goes to the folder "Ferry" in your Drive. If something stops it, run the same command again: it goes on from the last part that Drive has. If the file is already there, nothing is sent twice.
+
+To close your laptop while Google works, let it run in the background and look later:
+
+```bash
+ferry send --background https://example.com/large.zip
+ferry list
+```
+
+## Save a Hugging Face model or dataset to Google Drive
+
+Paste the page of the repository. `--only` picks the files, and the folders stay as they are:
+
+```bash
+ferry send https://huggingface.co/openai-community/gpt2 --only "*.safetensors"
+```
+
+For a private or gated repository, add `--header "Authorization: Bearer YOUR_TOKEN"`. The token goes only to the site of the link. When a link leads on to another site, Ferry leaves the token out, and it never saves it.
+
+The page of a Kaggle dataset works too, and arrives as one zip file.
+
+## Send downloads from Chrome to Google Drive
+
+The extension asks at every download: this computer or Google Drive? If you choose Google Drive, Chrome stops its own download, and Google fetches the file instead. If the site gives the file only to your browser, the extension says so, and you can still save it on the computer.
+
+1. [Download this repository](https://github.com/massna-ijaz/ferry/archive/refs/heads/main.zip) and unpack it.
+2. Open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
+3. The settings of the extension show how to connect your Google account. If the command works already, paste the line that `ferry setup --show` prints.
+
+You can also let it ask only for files of 10 or 100 MB and more.
+
+## Use it in Python
+
+```python
+from ferry import Ferry, repo_files
+
+ferry = Ferry()
+file = ferry.send("https://example.com/large.zip", sha256="...")
+print(file.name, file.link, file.checked)
+
+for part in repo_files("https://huggingface.co/openai-community/gpt2", only="*.safetensors"):
+    ferry.start(part.link, folder=part.folder, sha256=part.sha256)  # returns at once, Google goes on
+
+print(ferry.transfers())
+```
+
+## How fast is it?
+
+| File from Hugging Face | Size | Time | Speed |
+| --- | ---: | ---: | ---: |
+| [GPT-2 for TensorFlow Lite](https://huggingface.co/openai-community/gpt2/blob/main/64-8bits.tflite) | 119 MB | 27 s | 4.4 MB/s |
+| [GPT-2](https://huggingface.co/openai-community/gpt2/blob/main/model.safetensors) | 523 MB | 176 s | 3.0 MB/s |
+| [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3/blob/main/model.safetensors), with `--background` | 2.9 GB | 23 min | 2.2 MB/s |
+
+I measured this on 30 December 2026 with a personal Google account, in this order. The speed of your own connection does not matter, but Google slows a script down that has sent a lot: before the second file, mine had sent almost 5 GB that day. Once Google allowed nothing more for a moment. Ferry waited and went on by itself.
+
+## Questions
+
+### How do I know that the file is complete?
+
+Ferry always compares the size. It also compares a checksum if you give one or if the site sends one, as Hugging Face does for large files (SHA-256) and Google Cloud Storage for most (MD5). Drive works out its own checksum from the file that it has stored, and the two have to be the same.
+
+If the file on the site changes on the way, Ferry stops and does not mix the two versions.
+
+### Does the file use my internet connection?
+
+No. Your computer sends the link and asks about once a minute how far the file is.
+
+### Google says that it has not verified this app. Is that a problem?
+
+The app is the script that you have just pasted. It runs in your own account, and you can read all of it in [Ferry.gs](https://github.com/massna-ijaz/ferry/blob/main/src/ferry/Ferry.gs). Choose Advanced and then “Go to Ferry”.
+
+### Can the script see my other files in Google Drive?
+
+No. It has the permission [`drive.file`](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), which covers only the files that the script itself created. Its address is open, because Python has to reach it, but it answers only to the key on your computer, and it keeps only a hash of that key. `ferry setup --new-key` makes a new one.
+
+### How large can a file be?
+
+The largest one that I have tested has 3.8 GB. Before Ferry begins, it checks that your Google Drive has enough space. Google also has [limits for scripts](https://developers.google.com/apps-script/guides/services/quotas): a free account gets 20,000 requests a day, and Ferry needs two for each 48 MB. In the background a free account can work for 90 minutes a day. When they are used up, `ferry list` says so.
+
+### Which links do not work?
+
+The site has to send files in parts (HTTP range requests). If it cannot, Ferry moves files of up to 48 MB only. Links that open only in a browser where you are logged in do not work either, unless a header is enough. A link that ends after some time has to live as long as the transfer.
+
+### What has been tested?
+
+The script moved the files above on Google's own servers, through the same web address that the command and the extension use. The command and the extension have run so far only against a stand-in for Google that runs the same script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
+
+### What else can do this?
+
+- [DriveFetch](https://github.com/rconpilot/DriveFetch) is a browser extension with a server. It is easier to begin with, and its server keeps a token for your Drive. You can also run that server yourself.
+- [Google Colab](https://colab.research.google.com/) can mount your Drive and download into it, in a notebook that you start each time.
+- [DownloadLargeFilesByUrl](https://github.com/tanaikech/DownloadLargeFilesByUrl) is for people who write their own Apps Script. It saves the parts in Drive first and joins them afterwards, and it asks for access to your whole Drive.
+
+Ferry is for people who want nothing between them and Google.
+
+## Author
+
+[Massna Ijaz](https://massnaijaz.xyz) is a machine learning and deep learning engineer from Pakistan. He also wrote [Kasauti](https://massnaijaz.xyz/kasauti/), which finds hallucinations in RAG answers, [Fehrist](https://massnaijaz.xyz/fehrist/), which searches the text inside Notion pages, [Baaz](https://massnaijaz.xyz/baaz/), which names the place in a satellite picture, and [Braid](https://massnaijaz.xyz/braid/), which joins several neural networks into one classifier. You can find him on [GitHub](https://github.com/massna-ijaz) and [LinkedIn](https://www.linkedin.com/in/massna-ijaz-ba7278398/).
+
+Ferry is not made by Google, Hugging Face or Kaggle. It has the MIT license.
