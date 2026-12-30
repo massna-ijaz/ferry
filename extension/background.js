@@ -19,9 +19,15 @@ async function placeOf(item) {
 }
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
-  catchDownload(item, suggest).catch(() => suggest());
+  catchDownload(item, suggest).catch(() => letGo(item.id, suggest));
   return true; // the answer comes later
 });
+
+// Lets Chrome choose the place. It waits only 15 seconds for that, and complains about an answer that it does not need any more.
+async function letGo(id, suggest) {
+  const [item] = await chrome.downloads.search({ id });
+  if (item?.state === 'in_progress' && !item.filename) suggest?.();
+}
 
 async function catchDownload(item, suggest) {
   if (joined.has(item.url)) return suggest({ filename: joined.get(item.url) });
@@ -68,7 +74,7 @@ async function toComputer(id, name) {
   await chrome.storage.session.remove(`ask:${id}`);
   const [item] = await chrome.downloads.search({ id }), job = item && await inParts(item, name ?? question.name);
   if (!job && question) await chrome.downloads.resume(id).catch(() => {}); // it was paused for the question
-  suggest?.();
+  await letGo(id, suggest);
   if (!job) return;
   if (await allowed(id)) {
     await drop(id);
@@ -105,7 +111,6 @@ async function allowed(id) {
 async function drop(id) {
   await chrome.downloads.cancel(id).catch(() => {});
   await chrome.downloads.removeFile(id).catch(() => {}); // Chrome waits 15 seconds for an answer and then saves a file that is complete already
-  waiting.get(id)?.();
   waiting.delete(id);
   await chrome.downloads.erase({ id });
 }

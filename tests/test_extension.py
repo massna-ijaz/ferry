@@ -71,8 +71,10 @@ def chrome(site, request):
         pytest.skip("this test needs Node.js and Chrome for Testing, because the usual Chrome loads no extension from a script")
     chrome = Chrome(program, f"http://files.example:{site.port}", *getattr(request, "param", ()))
     yield chrome
+    complaints = chrome.step("complaints")
     chrome.process.stdin.close()
     chrome.process.wait(10)
+    assert complaints == []
 
 
 @pytest.fixture

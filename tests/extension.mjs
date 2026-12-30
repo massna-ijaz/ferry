@@ -31,6 +31,7 @@ process.on('exit', () => browser.kill());
 
 // ---- The protocol of the developer tools, over a pipe
 let number = 0, rest = '';
+const complaints = []; // what Chrome shows behind the button “Errors” of an extension
 const open = new Map(), targets = new Map();
 browser.stdio[4].setEncoding('utf8').on('data', (text) => {
   const lines = (rest + text).split('\0');
@@ -41,6 +42,11 @@ browser.stdio[4].setEncoding('utf8').on('data', (text) => {
       const { good, bad } = open.get(message.id);
       open.delete(message.id);
       if (message.error) bad(new Error(message.error.message)); else good(message.result);
+    } else if (message.method === 'Log.entryAdded' || message.method === 'Runtime.exceptionThrown') {
+      const text = message.params.entry?.text ?? message.params.exceptionDetails.exception?.description ?? message.params.exceptionDetails.text;
+      if (!/Failed to load resource|blocked by CORS policy/.test(text)) complaints.push(text); // so it looks when somebody is signed out of Google
+    } else if (message.method === 'Runtime.consoleAPICalled') {
+      if (message.params.type === 'error') complaints.push(message.params.args.map((one) => one.value ?? one.description).join(' '));
     } else if (message.method === 'Target.targetInfoChanged' || message.method === 'Target.targetCreated') {
       targets.set(message.params.targetInfo.targetId, message.params.targetInfo);
     } else if (message.method === 'Target.targetDestroyed') {
@@ -66,7 +72,11 @@ const sessions = new Map();
 async function run(part, code, time) {
   if (part === 'background.js') part = `${id}/background.js`; // Chrome has some of its own with the same name
   const { targetId } = await until(() => [...targets.values()].find(({ url, type }) => url.includes(part) && ['page', 'service_worker', 'background_page'].includes(type)), part, time);
-  if (!sessions.has(targetId)) sessions.set(targetId, (await call('Target.attachToTarget', { targetId, flatten: true })).sessionId);
+  if (!sessions.has(targetId)) {
+    const { sessionId } = await call('Target.attachToTarget', { targetId, flatten: true });
+    sessions.set(targetId, sessionId);
+    if (part.includes(id) || !/^https?:/.test(part)) await Promise.all(['Log.enable', 'Runtime.enable'].map((method) => call(method, {}, sessionId)));
+  }
   const { result, exceptionDetails } = await call('Runtime.evaluate', { expression: `(async () => { ${code} })()`, awaitPromise: true, returnByValue: true, userGesture: true }, sessions.get(targetId));
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);
   return result.value;
@@ -87,6 +97,7 @@ const steps = {
   },
   files: () => { try { return readdirSync(downloads); } catch { return []; } },
   downloads: () => downloads,
+  complaints: () => complaints,
 };
 await call('Target.setDiscoverTargets', { discover: true });
 await until(() => run('background.js', "return typeof chrome === 'object' && !!chrome.storage"), 'the background script');
