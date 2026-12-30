@@ -25,7 +25,7 @@ STEP = 256 * 1024
 
 
 class Server:
-    speed = None  # bytes a second for each request, if it is limited
+    speed = None  # bytes a second for each request, if it is limited, or a function that gives them for a range
 
     def __init__(self):
         outer = self
@@ -47,10 +47,11 @@ class Server:
                 elif not any(name == "Content-Length" for name, _ in headers):
                     self.send_header("Content-Length", str(len(answer)))
                 self.end_headers()
-                for start in range(0, len(answer), 1 << 16) if outer.speed else ():
+                speed = outer.speed(self.headers["Range"]) if callable(outer.speed) else outer.speed
+                for start in range(0, len(answer), 1 << 16) if speed else ():
                     self.wfile.write(answer[start : start + (1 << 16)])
-                    time.sleep((1 << 16) / outer.speed)
-                if not outer.speed:
+                    time.sleep((1 << 16) / speed)
+                if not speed:
                     self.wfile.write(answer)
 
             do_GET = do_POST = do_PUT = do_DELETE = handle_any

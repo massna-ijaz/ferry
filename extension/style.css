@@ -78,6 +78,8 @@ input, select { width: 100%; padding: .56em .7em .4em; border: 1.5px solid var(-
 progress { display: block; width: 100%; height: 7px; margin: 5px 0 6px; border: 0; border-radius: 4px; overflow: hidden; appearance: none; background: var(--line); }
 progress::-webkit-progress-bar { background: var(--line); }
 progress::-webkit-progress-value { background: var(--yellow); }
+progress.bits::-webkit-progress-bar { background: var(--bits); }
+progress.bits::-webkit-progress-value { background: none; }
 
 /* ---------- the settings ---------- */
 .setup { max-width: 720px; margin: 0 auto; padding: 44px 28px 80px; font-size: 17px; }

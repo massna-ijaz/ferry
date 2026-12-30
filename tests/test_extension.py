@@ -70,6 +70,7 @@ def chrome(site, request):
     if not shutil.which("node") or not ("for Testing" in version or "Chromium" in version):
         pytest.skip("this test needs Node.js and Chrome for Testing, because the usual Chrome loads no extension from a script")
     chrome = Chrome(program, f"http://files.example:{site.port}", *getattr(request, "param", ()))
+    chrome.store(fast=hasattr(request, "param"))
     yield chrome
     complaints = chrome.step("complaints")
     chrome.process.stdin.close()
@@ -498,7 +499,7 @@ def test_large_file_in_parts(chrome, link, site, big):
     site.speed = 10_000_000  # otherwise Chrome is faster
     chrome.click(link)
     assert chrome.saved("big.zip") == big and chrome.step("files") == ["big.zip"]
-    assert len(set(asked(site))) == len(asked(site)) > 20
+    assert asked(site)[0] == "bytes=0-4999999" and len(set(asked(site))) == len(asked(site)) >= 8
     chrome.step("wait", "background.js", ALONE)
     assert chrome.step("run", "setup.html", LEFT) == []
 
@@ -515,11 +516,20 @@ def test_parts_help_where_each_connection_is_slow(chrome, link, site, big):
 
 
 @in_parts
+def test_fast_connections_take_over_from_a_slow_one(chrome, link, site, big):
+    site.speed = lambda range_: 4_000_000 if range_ and not range_.startswith("bytes=0-") else 250_000  # 20 seconds for the first of the eight parts
+    began = time.monotonic()
+    chrome.click(link)
+    chrome.step("wait", "background.js", "return (await chrome.downloads.search({ state: 'complete' })).length", time=60000)
+    assert chrome.saved("big.zip") == big and time.monotonic() - began < 9
+
+
+@in_parts
 def test_pause_and_resume_parts(chrome, link, site, big):
     site.speed = 1_000_000
     chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
     chrome.click(link)
-    chrome.step("wait", "popup.html", f"return /^big.zip \\d+% of 38.1 MB, [\\d.]+ MB a second Pause Cancel$/.test({ROW})")
+    chrome.step("wait", "popup.html", f"return /^big.zip \\d+% of 38.1 MB in 8 parts, [\\d.]+ MB a second Pause Cancel$/.test({ROW})")
     chrome.step("run", "popup.html", "document.querySelector('#files button').click()")
     chrome.step("wait", "popup.html", f"return /^big.zip Paused at \\d+% of 38.1 MB Resume Cancel$/.test({ROW})")
     before = len(asked(site))
@@ -535,6 +545,32 @@ def test_pause_and_resume_parts(chrome, link, site, big):
     ranges = [one.removeprefix("bytes=").split("-") for one in asked(site)[before:]]
     again = sum(int(last) - int(first) + 1 for first, last in ranges)
     assert 0 < again <= len(big) - got  # only what was missing
+
+
+@in_parts
+def test_bar_shows_the_parts(chrome, link, site, big):
+    site.speed = 1_000_000
+    chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
+    chrome.click(link)
+    bits = "(document.querySelector('progress')?.style.getPropertyValue('--bits').match(/yellow\\) [\\d.]+% [\\d.]+%/g) ?? []).map((one) => one.match(/[\\d.]+(?=%)/g).map(Number)).filter(([from, to]) => to > from)"
+    chrome.step("wait", "popup.html", f"return {bits}.length === 8")
+    shown = chrome.step("run", "popup.html", f"return {bits}")
+    assert shown == sorted(shown) and [at for at, _ in shown] == [100 * i / 8 for i in range(8)]
+
+
+@in_parts
+def test_turning_the_parts_off_and_on(chrome, link, site, big, boat):
+    site.speed = 20_000_000
+    chrome.store(url=boat._url, key=KEY, where="computer")
+    chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    for on in (False, True):
+        chrome.step("wait", "setup.html", f"return document.getElementById('faster').textContent === '{'Turn on' if on else 'Turn off'}'")
+        chrome.step("run", "setup.html", "document.getElementById('faster').click()")
+        chrome.step("wait", "setup.html", f"return document.getElementById('fast').hidden !== {json.dumps(on)}")
+        assert chrome.step("run", "background.js", "return chrome.permissions.contains({ origins: ['https://script.google.com/*', 'https://script.googleusercontent.com/*'] })")
+        chrome.click(link)
+        chrome.step("wait", "background.js", f"return (await chrome.downloads.search({{ state: 'complete' }})).length === {on + 1}")
+        assert bool(asked(site)) == on
 
 
 @in_parts
@@ -584,7 +620,7 @@ def test_chrome_alone_where_parts_do_not_fit(chrome, link, site, big):
         chrome.click(link.replace("big.zip", name))
         chrome.step("wait", "background.js", f"return (await chrome.downloads.search({{ state: 'complete' }})).length === {done}")
         assert (chrome.folder / name).read_bytes() == site.files["/" + name]
-    assert [range_ for path, range_ in site.asked if range_] == ["bytes=0-2499999"]  # one question to the site of the large file
+    assert [range_ for path, range_ in site.asked if range_] == ["bytes=0-4999999"]  # one question to the site of the large file
 
 
 @in_parts

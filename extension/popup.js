@@ -31,9 +31,11 @@ function draw() {
         ? make('a', { href: act, target: '_blank', textContent })
         : make('button', { type: 'button', onclick: act, textContent })))))));
   }
-  shown.forEach(({ open, part, state }, i) => {
+  shown.forEach(({ open, part, state, bits }, i) => {
+    const bar = files.children[i].querySelector('progress');
     files.children[i].querySelector('span').textContent = state;
-    if (open) Object.assign(files.children[i].querySelector('progress'), { value: part, ariaLabel: `${part}%` });
+    if (open) Object.assign(bar, { value: part, ariaLabel: `${part}%`, className: bits ? 'bits' : '' });
+    bar?.style.setProperty('--bits', bits ?? '');
   });
   document.body.classList.toggle('all', all);
   more.textContent = all ? 'Back' : `View all ${rows.length} downloads`;
@@ -66,13 +68,23 @@ function speedOf(id, bytes) {
 }
 
 // One that is not complete. `act` gives the function behind a button.
-function onItsWay({ id, name, time, got, all, state, error }, act) {
+function onItsWay({ id, name, time, got, all, state, error, lines }, act) {
   const far = all > 0 ? `${partOf(got, all)}% of ${size(all)}` : size(got), going = state === 'running';
   return {
     id, name, open: true, time, part: partOf(got, all),
-    state: going ? far + speedOf(id, got) : error ? `Stopped at ${far}: ${error}` : `Paused at ${far}`,
+    state: going ? far + (lines > 1 ? ` in ${lines} parts` : '') + speedOf(id, got) : error ? `Stopped at ${far}: ${error}` : `Paused at ${far}`,
     actions: { [going ? 'Pause' : 'Resume']: act(going ? 'pause' : 'resume', id), Cancel: act('cancel', id) },
   };
+}
+
+// The bar shows what is there of each part, so you can see that they come at the same time.
+function draft({ size: all, parts: some = [] }) {
+  const colors = [];
+  let end = 0;
+  for (const { from, got } of some.toSorted((a, b) => a.from - b.from)) {
+    colors.push(`var(--line) ${end}% ${(100 * from) / all}%`, `var(--yellow) ${(100 * from) / all}% ${end = (100 * (from + got)) / all}%`);
+  }
+  return `linear-gradient(90deg, ${colors.join(', ')}, var(--line) ${end}%)`;
 }
 
 // The page that brings large files in several parts at once writes down how far they are.
@@ -80,7 +92,7 @@ function readPieces() {
   const act = (part, id) => () => parts({ part, id }).then(look);
   return Object.entries(localStorage).filter(([key]) => key.startsWith('part:')).map(([, text]) => {
     const job = JSON.parse(text), row = onItsWay({ ...job, all: job.size }, act);
-    return job.state === 'complete' ? { ...row, state: 'Chrome puts it into your folder', actions: {} } : row;
+    return job.state === 'complete' ? { ...row, state: 'The browser puts it into your folder', actions: {} } : { ...row, bits: draft(job) };
   });
 }
 

@@ -5,22 +5,23 @@ const LINES = 8, MB = 1024 ** 2, QUIET = 30000; // a connection without news for
 class Refused extends Error {}
 
 const sleep = (time) => new Promise((done) => { setTimeout(done, time); });
+const left = ({ from, end, got }) => end - from - got;
 
 onmessage = async ({ data: job }) => {
   const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(job.id, { create: true });
   const busy = new Set();
-  let lines = 0, got = 0, renewed = 0, good;
+  let lines = 0, renewed = 0, good;
   const sure = new Promise((done) => { good = done; });
+  const tell = (more) => postMessage({ ...job, got: job.parts.reduce((sum, { got }) => sum + got, 0), lines, ...more });
 
-  const tell = (more) => postMessage({ ...job, got, ...more });
-
-  // A part that is not complete, or a piece of what nobody has begun. The pieces get smaller, so that all connections end at about the same time.
+  // A part that nobody brings now, or else the second half of what is left of the largest one. So all connections work until the end.
   function next() {
-    const part = job.parts.find((one) => !one.done && !busy.has(one));
-    if (part || job.next === job.size) return part;
-    const { next: from, size } = job;
-    job.next = Math.min(size, from + Math.max(MB, Math.ceil((size - from) / LINES / 2)));
-    return job.parts[job.parts.push({ from, end: job.next }) - 1];
+    const open = job.parts.filter((part) => left(part)), free = open.find((part) => !busy.has(part));
+    if (free || !open.length) return free;
+    const slow = open.reduce((a, b) => (left(b) > left(a) ? b : a)), { end } = slow;
+    if (left(slow) < MB) return null;
+    slow.end -= Math.floor(left(slow) / 2);
+    return job.parts[job.parts.push({ from: slow.end, end, got: 0 }) - 1];
   }
 
   // Asks for a range, and makes sure that it belongs to the file that Chrome was about to download.
@@ -36,24 +37,22 @@ onmessage = async ({ data: job }) => {
 
   async function bring(part, credentials) {
     const file = await open(folder, part), stop = new AbortController();
-    let at = file.getSize(), clock;
+    let clock;
     const wait = () => { clearTimeout(clock); clock = setTimeout(() => stop.abort(), QUIET); };
     try {
-      if (part.from + at < part.end) {
+      part.got = Math.min(file.getSize(), part.end - part.from);
+      if (!left(part)) return;
+      wait();
+      const answer = await ask(job.url, part.from + part.got, part.end, { credentials, signal: stop.signal });
+      good();
+      for (const reader = answer.body.getReader(); left(part);) { // another connection may take over the rest in the meantime
+        const { done, value } = await reader.read();
+        if (done) throw new Error('the connection broke');
+        const bytes = value.subarray(0, left(part));
+        file.write(bytes, { at: part.got });
+        part.got += bytes.length;
         wait();
-        const answer = await ask(job.url, part.from + at, part.end, { credentials, signal: stop.signal });
-        good();
-        for (const reader = answer.body.getReader(); ;) {
-          const { done, value } = await reader.read();
-          if (done) break;
-          file.write(value, { at });
-          at += value.length;
-          got += value.length;
-          wait();
-        }
-        if (part.from + at !== part.end) throw new Error('the connection broke');
       }
-      part.done = true;
     } finally {
       clearTimeout(clock);
       stop.abort();
@@ -66,14 +65,14 @@ onmessage = async ({ data: job }) => {
     lines += 1;
     try {
       for (let part, failed = 0; (part = next());) {
-        const { url } = job, before = got;
+        const { url } = job, before = part.got;
         busy.add(part);
         try {
           await bring(part, credentials);
           failed = 0;
         } catch (error) {
           if (!job.tag || error.name === 'QuotaExceededError') throw error; // the first answer decides whether Ferry or Chrome brings the file
-          if (got > before) failed = 0;
+          if (part.got > before) failed = 0;
           if (!navigator.onLine) await new Promise((done) => { addEventListener('online', done, { once: true }); });
           else if (error instanceof Refused && credentials === 'omit') credentials = 'include';
           else if (error instanceof Refused && await renew(url)) failed += 1;
@@ -99,7 +98,7 @@ onmessage = async ({ data: job }) => {
     return job.url !== old;
   }
 
-  for (const part of job.parts) got += part.done ? part.end - part.from : (await (await folder.getFileHandle(String(part.from), { create: true })).getFile()).size;
+  job.parts ??= Array.from({ length: LINES }, (_, i) => ({ from: Math.floor((job.size * i) / LINES), end: Math.floor((job.size * (i + 1)) / LINES), got: 0 }));
   const clock = setInterval(tell, 1000);
   try {
     // Two kinds of connections, with the cookies of the site and without, because Chrome opens at most six of a kind to one site, and only one with HTTP/2.

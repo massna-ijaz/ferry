@@ -1,5 +1,5 @@
 // Catches each download, asks where it should go or sends it there at once, and tells you when it has arrived in your drive.
-import { EVERYWHERE, NAMES, Refused, ask, change, drives, parts, settings, start } from './ferry.js';
+import { LARGE, NAMES, Refused, ask, change, drives, isFast, parts, settings, start } from './ferry.js';
 
 const waiting = new Map(); // the downloads that wait for an answer, with the function that lets each one go on
 const joined = new Map(); // the files that came in parts, with their names, until Chrome asks for them
@@ -91,9 +91,9 @@ const PROGRAM = /\.(apk|appinstaller|appx(bundle)?|bat|cmd|com|crx|deb|dll|dmg|e
 
 // Begins to bring a large file in several parts at once, if you have allowed it and the site sends parts. Otherwise Chrome goes on alone.
 async function inParts({ url, finalUrl = url, referrer, totalBytes, incognito, byExtensionId }, name) {
-  if (totalBytes < 10 * 1024 ** 2 || incognito || PROGRAM.test(name) || !/^https?:/.test(finalUrl) || (byExtensionId && byExtensionId !== chrome.runtime.id)) return null;
+  if (totalBytes < LARGE || incognito || PROGRAM.test(name) || !/^https?:/.test(finalUrl) || (byExtensionId && byExtensionId !== chrome.runtime.id)) return null;
   if (finalUrl.startsWith('http:') && referrer?.startsWith('https:')) return null; // Chrome warns of these
-  if (!(await chrome.permissions.contains(EVERYWHERE))) return null;
+  if (!(await isFast())) return null;
   return parts({ part: 'begin', url: finalUrl, source: url, name, size: totalBytes }).catch(() => null);
 }
 
@@ -184,7 +184,7 @@ chrome.downloads.onChanged.addListener(async ({ id, state }) => {
 
 // Goes on with the files that were not complete when Chrome was closed.
 async function goOn() {
-  if (await chrome.permissions.contains(EVERYWHERE)) await parts({ part: 'look' }).catch(() => {});
+  if (await isFast()) await parts({ part: 'look' }).catch(() => {});
 }
 chrome.runtime.onStartup.addListener(goOn);
 chrome.runtime.onInstalled.addListener(goOn);

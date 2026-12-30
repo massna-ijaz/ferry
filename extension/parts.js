@@ -30,7 +30,7 @@ function halt(id) {
 // Joins the parts. Chrome puts the file into the folder for downloads, and the background script says when that is done.
 async function save({ id, name, size, parts }) {
   const folder = await (await files()).getDirectoryHandle(id);
-  const all = await Promise.all(parts.toSorted((a, b) => a.from - b.from).map(async ({ from }) => (await folder.getFileHandle(String(from))).getFile()));
+  const all = await Promise.all(parts.toSorted((a, b) => a.from - b.from).map(async ({ from, end }) => (await (await folder.getFileHandle(String(from))).getFile()).slice(0, end - from)));
   const file = new Blob(all, { type: 'application/octet-stream' }), url = URL.createObjectURL(file);
   links.set(url, id);
   if (file.size !== size) return actions.saved({ url, error: 'a part is missing' });
@@ -70,7 +70,7 @@ const actions = {
     if (quota - usage < need + 512 * 1024 ** 2) return null;
     const id = crypto.randomUUID();
     const clock = new Promise((done) => { setTimeout(done, 8000); }); // Chrome waits 15 seconds for an answer
-    const state = await Promise.race([run({ id, ...file, time: Date.now(), next: 0, parts: [], got: 0 }), clock]);
+    const state = await Promise.race([run({ id, ...file, time: Date.now(), got: 0 }), clock]);
     if (state === 'running' || state === 'complete') return id;
     await forget(id);
     return null;
@@ -86,7 +86,7 @@ const actions = {
     if (!id) return;
     links.delete(url);
     URL.revokeObjectURL(url);
-    if (error && error !== 'USER_CANCELED') keep({ ...read(id), state: 'stopped', error: `Chrome could not save it (${error})` });
+    if (error && error !== 'USER_CANCELED') keep({ ...read(id), state: 'stopped', error: `the browser could not save it (${error})` });
     else await forget(id);
   },
 };

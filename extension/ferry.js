@@ -11,6 +11,7 @@ const DEFAULTS = {
   onedrive: false, // whether you have signed in to Microsoft; the login itself is only in the memory of Chrome
   where: 'ask', // where a download goes: ask, google, onedrive or computer
   smallest: 0, // smaller files than this many bytes stay on the computer
+  fast: false, // whether large files for this computer come in several parts at once
   microsoft: { app: 'b2c6726d-29bd-4c21-8277-3461732e23f1', login: 'https://login.microsoftonline.com/common/oauth2/v2.0/', drive: 'https://graph.microsoft.com/v1.0/me/drive/' },
 };
 const SCOPE = 'Files.ReadWrite.AppFolder offline_access'; // only the folder Apps/Ferry
@@ -38,6 +39,8 @@ export class Refused extends Error {
 
 // ---- Files for this computer that come in several parts at once
 export const EVERYWHERE = { origins: ['*://*/*'] }; // Chrome has no smaller permission for this
+export const LARGE = 10 * 1024 ** 2;
+export const isFast = async () => (await settings()).fast && chrome.permissions.contains(EVERYWHERE);
 
 // Talks to the page that nobody sees, and opens it first if need be. Only one can be open.
 export async function parts(message) {
