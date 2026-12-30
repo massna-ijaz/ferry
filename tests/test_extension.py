@@ -525,14 +525,16 @@ def test_pause_and_resume_parts(chrome, link, site, big):
     before = len(asked(site))
     chrome.step("run", "popup.html", "await new Promise((done) => setTimeout(done, 1500))")
     assert len(asked(site)) == before
+    got = chrome.step("run", "popup.html", "return JSON.parse(Object.values(localStorage)[0]).got")
 
     # Chrome closes the page that does the work, and the list opens it again.
     chrome.step("run", "background.js", "await chrome.offscreen.closeDocument().catch(() => {})")
     site.speed = 20_000_000
     chrome.step("run", "popup.html", "document.querySelector('#files button').click()")
     assert chrome.saved("big.zip") == big
-    first = [int(one.split("=")[1].split("-")[0]) for one in asked(site)]
-    assert len(set(first)) == len(first)  # nothing came twice
+    ranges = [one.removeprefix("bytes=").split("-") for one in asked(site)[before:]]
+    again = sum(int(last) - int(first) + 1 for first, last in ranges)
+    assert 0 < again <= len(big) - got  # only what was missing
 
 
 @in_parts
