@@ -2,6 +2,7 @@
 // It runs in your own Google account and answers only to the key of your computer.
 // It may use only the files that it created itself (the scope drive.file), so it cannot see the rest of your Drive.
 
+var SHARED = SHARED || false;  // true in the script behind the Chrome extension, which has Shared.gs beside this file
 var VERSION = 1;
 var STEPS = { google: 256 * 1024, onedrive: 320 * 1024 };  // Every part but the last has to be a multiple of this.
 var LARGEST = 48 * 1024 * 1024;  // Apps Script stops at 50 MB for one request, headers included.
@@ -15,7 +16,7 @@ function doPost(e) {
   var answer;
   try {
     var ask = JSON.parse(e.postData.contents);
-    unlock_(ask);
+    unlock_(ask, e.postData.type);
     var actions = { hello: hello_, start: start_, work: work_, list: list_, cancel: cancel_ };
     if (!actions.hasOwnProperty(ask.action)) throw stop_('script', 'the script does not know the action ' + ask.action);
     answer = actions[ask.action](ask);
@@ -26,17 +27,23 @@ function doPost(e) {
 }
 
 function doGet() {
+  if (SHARED) return page_();
   return ContentService.createTextOutput('This is a Ferry script. Give its address to the command: ferry setup');
 }
 
 function hello_(ask) {
-  if (ask.next) PropertiesService.getScriptProperties().setProperty('key', hash_(ask.next));
-  return { version: VERSION };
+  if (ask.next) store_().setProperty('key', hash_(ask.next));
+  if (SHARED) allowed_();
+  return { version: VERSION, account: drive_('get', 'drive/v3/about?fields=user').user.emailAddress };
 }
 
 // The first "ferry setup" tells the script its key, and from then on no other key works. The script keeps only a hash.
-function unlock_(ask) {
-  var store = PropertiesService.getScriptProperties();
+// The shared script needs no key, because Google runs it as whoever is signed in. Other sites could use that login too,
+// but a browser lets them send only plain text and forms.
+function unlock_(ask, type) {
+  if (SHARED && !/^application\/json/.test(type)) throw stop_('script', 'only the extension may use this script');
+  if (SHARED) return;
+  var store = store_();
   var known = store.getProperty('key');
   if (!known && ask.action === 'hello' && ask.key) store.setProperty('key', hash_(ask.key));
   else if (!known || hash_(ask.key) !== known) throw stop_('key', 'the script has another key');
@@ -115,7 +122,7 @@ function want_(job, ask) {
 
 // Moves parts for some seconds, for a computer that waits.
 function work_(ask) {
-  var lock = LockService.getScriptLock();
+  var lock = lock_();
   if (!lock.tryLock(1000)) {
     var view = view_(load_(ask.id));
     view.busy = true;
@@ -133,7 +140,7 @@ function work_(ask) {
 // Moves parts while no computer waits. A trigger starts it every minute as long as there is something to do.
 function ferryTick() {
   awake_();
-  var lock = LockService.getScriptLock();
+  var lock = lock_();
   if (!lock.tryLock(1000)) return;  // The last run is still at work.
   try {
     var began = Date.now();
@@ -183,13 +190,13 @@ function unwatch_() {
 }
 
 function awake_() {
-  PropertiesService.getScriptProperties().setProperty('awake', String(Date.now()));
+  store_().setProperty('awake', String(Date.now()));
 }
 
 // Once the time that Google allows in the background is used up, the trigger does nothing until the next day.
 function asleep_(job) {
   if (!waits_(job)) return '';
-  var minutes = Math.floor((Date.now() - PropertiesService.getScriptProperties().getProperty('awake')) / 60000);
+  var minutes = Math.floor((Date.now() - store_().getProperty('awake')) / 60000);
   return minutes < 10 ? '' : 'Google has not started the script for ' + minutes + ' minutes. A free account may work in the background for 90 minutes a day';
 }
 
@@ -402,7 +409,7 @@ function put_(job, blob, first, last) {
 
 // The id of a folder such as Ferry/models. The script made it, so the scope drive.file is enough to use it.
 function folder_(path) {
-  var store = PropertiesService.getScriptProperties();
+  var store = store_();
   var id = store.getProperty('folder:' + path);
   if (id && alive_(id)) return id;
   var cut = path.lastIndexOf('/');
@@ -443,6 +450,15 @@ function refused_(response) {
 
 // ---- Tools
 
+// The shared script keeps apart what it knows about each user.
+function store_() {
+  return SHARED ? PropertiesService.getUserProperties() : PropertiesService.getScriptProperties();
+}
+
+function lock_() {
+  return SHARED ? LockService.getUserLock() : LockService.getScriptLock();
+}
+
 function request_(url, options) {
   options.muteHttpExceptions = true;
   options.followRedirects = false;
@@ -480,7 +496,7 @@ function hex_(bytes) {
 }
 
 function jobs_() {
-  var all = PropertiesService.getScriptProperties().getProperties();
+  var all = store_().getProperties();
   return Object.keys(all)
     .filter(function (key) { return key.indexOf('job:') === 0; })
     .map(function (key) { return JSON.parse(all[key]); })
@@ -488,17 +504,17 @@ function jobs_() {
 }
 
 function load_(id) {
-  var text = PropertiesService.getScriptProperties().getProperty('job:' + id);
+  var text = store_().getProperty('job:' + id);
   if (!text) throw stop_('unknown', 'there is no transfer ' + id);
   return JSON.parse(text);
 }
 
 function save_(job) {
-  PropertiesService.getScriptProperties().setProperty('job:' + job.id, JSON.stringify(job));
+  store_().setProperty('job:' + job.id, JSON.stringify(job));
 }
 
 function forget_(job) {
-  PropertiesService.getScriptProperties().deleteProperty('job:' + job.id);
+  store_().deleteProperty('job:' + job.id);
 }
 
 function view_(job) {
