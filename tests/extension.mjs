@@ -1,5 +1,5 @@
 // Drives a real Chrome with the extension, against the same stand-ins as the other tests.
-// Usage: node extension.mjs CHROME EXTENSION ORIGIN-OF-THE-SITE, then one step as JSON on each line of stdin. test_extension.py does that.
+// Usage: node extension.mjs CHROME EXTENSION ORIGIN-OF-THE-SITE [everywhere], then one step as JSON on each line of stdin. test_extension.py does that.
 import { spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs';
@@ -7,12 +7,13 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createInterface } from 'node:readline';
 
-const [chrome, source, origin] = process.argv.slice(2); // Chrome holds back a zip file from an origin without https
+const [chrome, source, origin, everywhere] = process.argv.slice(2); // Chrome holds back a zip file from an origin without https
 const folder = mkdtempSync(join(tmpdir(), 'ferry-chrome-')), extension = join(folder, 'extension'), downloads = join(folder, 'downloads');
 cpSync(source, extension, { recursive: true });
 const manifest = JSON.parse(readFileSync(join(extension, 'manifest.json')));
 manifest.host_permissions.push('http://127.0.0.1/*'); // the stand-ins
 manifest.permissions.push(...manifest.optional_permissions); // nobody is there to press Allow
+if (everywhere) manifest.host_permissions.push(...manifest.optional_host_permissions);
 writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
 const rival = join(folder, 'rival'); // another download manager
 mkdirSync(rival);

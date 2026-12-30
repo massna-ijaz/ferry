@@ -6,6 +6,7 @@ import os
 import random
 import shutil
 import subprocess
+import time
 from pathlib import Path
 
 import pytest
@@ -23,9 +24,9 @@ def test_carries_the_same_script():
 
 
 class Chrome:
-    def __init__(self, program: str, origin: str):
+    def __init__(self, program: str, origin: str, *more: str):
         self.process = subprocess.Popen(
-            ["node", HERE / "extension.mjs", program, EXTENSION, origin], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8"
+            ["node", HERE / "extension.mjs", program, EXTENSION, origin, *more], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8"
         )
         assert self.process.stdout.readline() == "ready\n"
         self.folder = Path(self.step("downloads"))
@@ -63,12 +64,12 @@ class Chrome:
 
 
 @pytest.fixture
-def chrome(site):
+def chrome(site, request):
     program = os.environ.get("FERRY_CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
     version = subprocess.run([program, "--version"], capture_output=True, text=True).stdout if program else ""
     if not shutil.which("node") or not ("for Testing" in version or "Chromium" in version):
         pytest.skip("this test needs Node.js and Chrome for Testing, because the usual Chrome loads no extension from a script")
-    chrome = Chrome(program, f"http://files.example:{site.port}")
+    chrome = Chrome(program, f"http://files.example:{site.port}", *getattr(request, "param", ()))
     yield chrome
     chrome.process.stdin.close()
     chrome.process.wait(10)
@@ -199,7 +200,7 @@ def test_site_that_does_not_tell_the_size(ready, link, site, google, drive, pack
 
 
 def test_site_that_gives_google_another_file_without_a_size(ready, link, site, boat):
-    site.tells = False
+    site.tells, site.files["/big.zip"] = False, DATA[:100_000]  # so small that Chrome has all of it before Ferry can stop it
     ready.click(link)
     ready.step("wait", "background.js", "return (await chrome.downloads.search({}))[0]?.totalBytes > 0")
     site.files["/big.zip"] = b"Please sign in first."
@@ -339,19 +340,29 @@ def test_the_switch_behind_the_icon(ready, link, boat):
     assert boat.transfers() == []
 
 
-def test_downloads_to_this_computer_are_in_the_list(ready, link, site):
-    site.files["/big.zip"] = big = random.Random(6).randbytes(60_000_000)
+def test_list_with_everything(ready, link, site):
+    site.files.update({"/big.zip": random.Random(6).randbytes(60_000_000), "/c.zip": DATA, "/d.zip": DATA})
     ready.store(where="computer")
-    ready.step("run", "background.js", "chrome.downloads.onCreated.addListener(({ id }) => chrome.downloads.pause(id)); await chrome.tabs.create({ url: 'popup.html' })")
+    ready.step("run", "background.js", "chrome.downloads.onCreated.addListener(({ id, url }) => { if (url.endsWith('big.zip')) chrome.downloads.pause(id) }); await chrome.tabs.create({ url: 'popup.html' })")
+    rows = "return [...document.querySelectorAll('#files li')].map((one) => one.innerText.replace(/\\s+/g, ' '))"
     ready.click(link)
-    saved = "return document.getElementById('saved').innerText.replace(/\\s+/g, ' ').trim()"
-    ready.step("wait", "popup.html", saved + ".startsWith('big.zip Paused at ')")
-    assert ready.step("run", "popup.html", saved).endswith("% of 57.2 MB Resume Cancel")
-    ready.step("run", "popup.html", "window.press = document.querySelector('#saved button'); await new Promise((done) => setTimeout(done, 1500))")
-    assert ready.step("run", "popup.html", "return press === document.querySelector('#saved button')")  # a click on it is not lost
-    ready.step("run", "popup.html", "press.click()")
-    assert ready.saved("big.zip") == big
-    ready.step("wait", "popup.html", saved + " === 'big.zip 57.2 MB Show in folder'")
+    ready.step("wait", "popup.html", rows.replace("return ", "return (") + ")[0]?.startsWith('big.zip Paused at ')")
+    assert ready.step("run", "popup.html", rows)[0].endswith("% of 57.2 MB Resume Cancel")
+    for name in ("c", "d"):
+        ready.click(link.replace("big", name))
+        ready.step("wait", "popup.html", rows.replace("return ", "return (") + f")[1] === '{name}.zip 1.43 MB on this computer Show in folder'")
+    ready.step("run", "popup.html", "window.press = document.querySelector('#files button'); await new Promise((done) => setTimeout(done, 1500))")
+    assert ready.step("run", "popup.html", "return press === document.querySelector('#files button')")  # a click on it is not lost
+
+    more = "return document.getElementById('more').textContent"
+    assert ready.step("run", "popup.html", more) == "View all 3 downloads"
+    ready.step("run", "popup.html", "document.getElementById('more').click()")
+    assert [row.split()[0] for row in ready.step("run", "popup.html", rows)] == ["big.zip", "d.zip", "c.zip"]
+    assert ready.step("run", "popup.html", "return document.getElementById('new').checkVisibility()") is False
+    ready.step("run", "popup.html", "document.querySelector('#files button').click()")
+    ready.step("wait", "popup.html", rows.replace("return ", "return (") + ").at(-1) === 'big.zip 57.2 MB on this computer Show in folder'")
+    ready.step("run", "popup.html", "document.getElementById('more').click()")
+    assert [row.split()[0] for row in ready.step("run", "popup.html", rows)] == ["d.zip", "c.zip"]
 
 
 def test_where_downloads_go(ready):
@@ -460,3 +471,112 @@ def test_connecting_a_script_of_your_own(chrome, google):
     code = f"const {{ ask }} = await import('./ferry.js'); return ask('list', {{}}, {{ url: '{google.at}/exec', key: 'other' }}).catch((error) => [error.kind, error.message])"
     kind, message = chrome.step("run", "setup.html", code)
     assert kind == "key" and "delete the script property “key”" in message
+
+
+# ---- Large files for this computer, in several parts at once
+in_parts = pytest.mark.parametrize("chrome", [("everywhere",)], indirect=True, ids=["in parts"])
+ROW = "document.querySelector('#files li')?.innerText.replace(/\\s+/g, ' ')"
+LEFT = "const all = []; for await (const name of (await navigator.storage.getDirectory()).keys()) all.push(name); return [...all, ...Object.keys(localStorage)]"
+
+
+def asked(site) -> list:
+    return [range_ for path, range_ in site.asked if path.startswith("/big") and range_]
+
+
+@pytest.fixture
+def big(site, link):
+    site.server.handle_error = lambda *_: None  # Chrome leaves in the middle of its own download
+    site.files["/big.zip"] = data = random.Random(6).randbytes(40_000_000)
+    return data
+
+
+@in_parts
+def test_large_file_in_parts(chrome, link, site, big):
+    site.speed = 10_000_000  # otherwise Chrome is faster
+    chrome.click(link)
+    assert chrome.saved("big.zip") == big and chrome.step("files") == ["big.zip"]
+    assert len(set(asked(site))) == len(asked(site)) > 20
+    chrome.step("wait", "background.js", "return !(await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length")
+    assert chrome.step("run", "setup.html", LEFT) == []
+
+
+@in_parts
+def test_parts_help_where_each_connection_is_slow(chrome, link, site, big):
+    site.speed = 2_000_000
+    began = time.monotonic()
+    chrome.click(link)
+    chrome.step("wait", "background.js", "return (await chrome.downloads.search({ state: 'complete' })).length", time=60000)
+    took = time.monotonic() - began
+    print(f"{len(big) / site.speed:.0f} seconds with one connection, {took:.1f} with eight")
+    assert chrome.saved("big.zip") == big and took < 9
+
+
+@in_parts
+def test_pause_and_resume_parts(chrome, link, site, big):
+    site.speed = 1_000_000
+    chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
+    chrome.click(link)
+    chrome.step("wait", "popup.html", f"return / to this computer, [\\d.]+ MB a second Pause Cancel$/.test({ROW})")
+    chrome.step("run", "popup.html", "document.querySelector('#files button').click()")
+    chrome.step("wait", "popup.html", f"return /^big.zip Paused at \\d+% of 38.1 MB Resume Cancel$/.test({ROW})")
+    before = len(asked(site))
+    chrome.step("run", "popup.html", "await new Promise((done) => setTimeout(done, 1500))")
+    assert len(asked(site)) == before
+
+    # Chrome closes the page that does the work, and the list opens it again.
+    chrome.step("run", "background.js", "await chrome.offscreen.closeDocument().catch(() => {})")
+    site.speed = 20_000_000
+    chrome.step("run", "popup.html", "document.querySelector('#files button').click()")
+    assert chrome.saved("big.zip") == big
+    first = [int(one.split("=")[1].split("-")[0]) for one in asked(site)]
+    assert len(set(first)) == len(first)  # nothing came twice
+
+
+@in_parts
+def test_goes_on_after_chrome_was_closed(chrome, link, site, big):
+    site.speed = 1_000_000
+    chrome.click(link)
+    chrome.step("wait", "setup.html", "return Object.keys(localStorage).length === 1 && JSON.parse(Object.values(localStorage)[0]).got > 2000000")
+    chrome.step("run", "background.js", "await chrome.offscreen.closeDocument()")
+    site.speed = None
+    chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
+    assert chrome.saved("big.zip") == big
+
+
+@in_parts
+def test_cancel_parts(chrome, link, site, big):
+    site.speed = 1_000_000
+    chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
+    chrome.click(link)
+    chrome.step("wait", "popup.html", f"return {ROW}?.endsWith('Pause Cancel')")
+    chrome.step("run", "popup.html", "[...document.querySelectorAll('#files button')].at(-1).click()")
+    chrome.step("wait", "popup.html", "return !document.querySelector('#files li')")
+    chrome.step("wait", "popup.html", LEFT + ".length === 0")
+    assert chrome.items() == [] and chrome.step("files") == []
+
+
+@in_parts
+def test_parts_with_trouble(chrome, link, site, big):
+    site.moved["/get"] = "/big.zip?key=1"
+    site.files["/big.zip?key=1"] = big
+    site.extra["/big.zip?key=1"] = site.extra["/big.zip"]
+    site.speed = 4_000_000
+    chrome.click(link.replace("big.zip", "get"))
+    chrome.step("wait", "setup.html", "return Object.keys(localStorage).length === 1 && JSON.parse(Object.values(localStorage)[0]).got > 2000000")
+    site.trouble = [(503, [], b""), (429, [], b"")]
+    site.files["/big.zip?key=2"] = site.files.pop("/big.zip?key=1")  # the link has ended, and there is a new one
+    site.moved["/get"], site.extra["/big.zip?key=2"] = "/big.zip?key=2", site.extra["/big.zip"]
+    chrome.step("wait", "background.js", "return (await chrome.downloads.search({ state: 'complete' })).length", time=40000)
+    assert chrome.saved("big.zip") == big
+
+
+@in_parts
+def test_chrome_alone_where_parts_do_not_fit(chrome, link, site, big):
+    names = ["small.zip", "setup.exe", "big.zip"]
+    site.files.update({"/small.zip": DATA, "/setup.exe": big})
+    site.parts = False
+    for done, name in enumerate(names, 1):
+        chrome.click(link.replace("big.zip", name))
+        chrome.step("wait", "background.js", f"return (await chrome.downloads.search({{ state: 'complete' }})).length === {done}")
+        assert (chrome.folder / name).read_bytes() == site.files["/" + name]
+    assert [range_ for path, range_ in site.asked if range_] == ["bytes=0-2499999"]  # one question to the site of the large file

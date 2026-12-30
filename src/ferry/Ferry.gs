@@ -531,7 +531,7 @@ function forget_(job) {
 function view_(job) {
   return {
     id: job.id, url: job.url, to: job.to, name: job.name, folder: job.folder, size: job.size, sent: job.at, done: !!job.file,
-    checked: job.checked || null, link: job.link || null, seconds: Math.round(((job.ended || Date.now()) - job.started) / 1000),
+    checked: job.checked || null, link: job.link || null, started: job.started, seconds: Math.round(((job.ended || Date.now()) - job.started) / 1000),
     background: !!job.background, waiting: asleep_(job) || job.waiting || null, error: job.error || null,
   };
 }

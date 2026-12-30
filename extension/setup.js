@@ -1,4 +1,4 @@
-import { change, connect, connectGoogle, drives, leaveGoogle, settings, signIn, signOut } from './ferry.js';
+import { EVERYWHERE, change, connect, connectGoogle, drives, leaveGoogle, settings, signIn, signOut } from './ferry.js';
 
 const WORKS = 'It works. Start a download, and Ferry asks where it should go.';
 const at = (id) => document.getElementById(id);
@@ -25,6 +25,10 @@ async function show() {
     place.disabled = !(place.value === 'onedrive' ? ready.onedrive : ready.google);
   }
   at('sizes').hidden = where === 'computer';
+  const fast = await chrome.permissions.contains(EVERYWHERE);
+  at('fast').hidden = !fast;
+  at('faster').textContent = fast ? 'Turn off' : 'Turn on';
+  at('faster').className = fast ? 'plain' : 'main';
   at('smallest').value = smallest;
 }
 
@@ -65,6 +69,7 @@ at('allow').addEventListener('click', () => run(at('allow'), at('said'), connect
 at('leave').addEventListener('click', () => run(at('leave'), at('said'), leaveGoogle, 'Ferry is disconnected. Your files stay in your Drive.'));
 at('microsoft').addEventListener('click', () => run(at('microsoft'), at('told'), () => signIn(), 'You are signed in.'));
 at('out').addEventListener('click', () => run(at('out'), at('told'), signOut, 'You are signed out.'));
+at('faster').addEventListener('click', () => chrome.permissions[at('fast').hidden ? 'request' : 'remove'](EVERYWHERE).then(show));
 at('places').addEventListener('change', ({ target }) => change({ where: target.value }));
 at('smallest').addEventListener('change', () => change({ smallest: Number(at('smallest').value) }));
 
@@ -92,4 +97,6 @@ at('look').addEventListener('click', async () => {
 await showManagers();
 
 chrome.storage.onChanged.addListener(show);
+chrome.permissions.onAdded.addListener(show);
+chrome.permissions.onRemoved.addListener(show);
 await show();

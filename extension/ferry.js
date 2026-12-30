@@ -36,6 +36,17 @@ export class Refused extends Error {
   }
 }
 
+// ---- Files for this computer that come in several parts at once
+export const EVERYWHERE = { origins: ['*://*/*'] }; // Chrome has no smaller permission for this
+
+// Talks to the page that nobody sees, and opens it first if need be. Only one can be open.
+export async function parts(message) {
+  if (!(await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length) {
+    await chrome.offscreen.createDocument({ url: 'parts.html', reasons: ['WORKERS', 'BLOBS'], justification: 'Fetches a download in several parts at once and joins them.' }).catch(() => {});
+  }
+  return chrome.runtime.sendMessage(message);
+}
+
 // ---- The script at Google
 
 export async function ask(action, more = {}, { url, key } = {}) {

@@ -65,15 +65,16 @@ button:disabled { cursor: default; opacity: .5; }
 .new { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 16px; }
 .new input { grid-column: 1 / -1; }
 input, select { width: 100%; padding: .56em .7em .4em; border: 1.5px solid var(--line); border-radius: 6px; background: var(--panel); }
-.lists { max-height: 320px; margin-right: -18px; padding-right: 18px; overflow-y: auto; } /* Chrome gives a popup 600 pixels at most */
-.lists h2 { margin: 2px 0 7px; font-size: 15px; color: var(--soft); }
-.lists ul:not(:empty) + h2 { margin-top: 12px; }
-.lists ul { display: grid; list-style: none; }
-.lists li { padding: 11px 0 10px; border-top: 1px solid var(--line); }
-.lists .name { font-weight: 650; overflow-wrap: anywhere; }
-.lists .state { display: flex; align-items: baseline; gap: 14px; font-size: 14.5px; color: var(--soft); }
-.lists .state span { flex: 1; }
-.lists button { padding: 0; border: 0; background: none; text-decoration: underline var(--orange) 2px; text-underline-offset: .2em; }
+.files { display: grid; max-height: 330px; margin-right: -18px; padding-right: 18px; overflow-y: auto; list-style: none; } /* Chrome gives a popup 600 pixels at most */
+.files li { padding: 11px 0 10px; border-top: 1px solid var(--line); }
+.files .name { font-weight: 650; overflow-wrap: anywhere; }
+.files .state { display: flex; align-items: baseline; gap: 14px; font-size: 14.5px; color: var(--soft); }
+.files .state span { flex: 1; }
+.files button { padding: 0; border: 0; background: none; text-decoration: underline var(--orange) 2px; text-underline-offset: .2em; }
+#more { width: 100%; margin-top: 6px; }
+.all :is(.rule, .new) { display: none; }
+.all .files { max-height: 440px; }
+.all .files li:first-child { border-top: 0; padding-top: 0; }
 progress { display: block; width: 100%; height: 7px; margin: 5px 0 6px; border: 0; border-radius: 4px; overflow: hidden; appearance: none; background: var(--line); }
 progress::-webkit-progress-bar { background: var(--line); }
 progress::-webkit-progress-value { background: var(--yellow); }

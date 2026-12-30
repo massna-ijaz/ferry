@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import threading
+import time
 import urllib.request
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -24,6 +25,8 @@ STEP = 256 * 1024
 
 
 class Server:
+    speed = None  # bytes a second for each request, if it is limited
+
     def __init__(self):
         outer = self
 
@@ -44,7 +47,11 @@ class Server:
                 elif not any(name == "Content-Length" for name, _ in headers):
                     self.send_header("Content-Length", str(len(answer)))
                 self.end_headers()
-                self.wfile.write(answer)
+                for start in range(0, len(answer), 1 << 16) if outer.speed else ():
+                    self.wfile.write(answer[start : start + (1 << 16)])
+                    time.sleep((1 << 16) / outer.speed)
+                if not outer.speed:
+                    self.wfile.write(answer)
 
             do_GET = do_POST = do_PUT = do_DELETE = handle_any
 

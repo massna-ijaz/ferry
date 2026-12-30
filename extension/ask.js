@@ -1,4 +1,4 @@
-import { NAMES, change, drives, size } from './ferry.js';
+import { EVERYWHERE, NAMES, change, drives, size } from './ferry.js';
 
 const id = Number(location.hash.slice(1)), say = document.getElementById('say'), always = document.getElementById('always'), buttons = [...document.querySelectorAll('[data-to]')];
 const { [`ask:${id}`]: question } = await chrome.storage.session.get(`ask:${id}`), ready = { computer: true, ...(await drives()) };
@@ -15,6 +15,7 @@ if (question) {
   tell('This download has ended already.');
 }
 
+if (question?.size >= 10 * 1024 ** 2 && await chrome.permissions.contains(EVERYWHERE)) buttons[0].querySelector('small').textContent = 'In eight parts at once, over your internet connection';
 for (const button of buttons) {
   const { to } = button.dataset;
   button.disabled = !question;
@@ -27,7 +28,7 @@ async function choose(to) {
   buttons.forEach((button) => { button.disabled = true; });
   if (always.checked) await change({ where: to });
   if (to === 'computer') {
-    await chrome.runtime.sendMessage({ do: 'computer', id });
+    chrome.runtime.sendMessage({ do: 'computer', id });
     return close();
   }
   document.body.dataset.state = 'away';

@@ -1,7 +1,8 @@
 // Catches each download, asks where it should go or sends it there at once, and tells you when it has arrived in your drive.
-import { NAMES, Refused, ask, change, drives, settings, start } from './ferry.js';
+import { EVERYWHERE, NAMES, Refused, ask, change, drives, parts, settings, start } from './ferry.js';
 
 const waiting = new Map(); // the downloads that wait for an answer, with the function that lets each one go on
+const joined = new Map(); // the files that came in parts, with their names, until Chrome asks for them
 
 // A server at Google cannot reach files that exist only in this browser, on this computer or in this network.
 const PRIVATE = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[|[^.]+$)|\.(local|internal|lan|home)$/i;
@@ -23,11 +24,12 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
 });
 
 async function catchDownload(item, suggest) {
-  const to = await placeOf(item);
-  if (to === 'computer') return suggest();
-  await chrome.downloads.pause(item.id).catch(() => {}); // a small file may be complete already, and then only its place is open
-  const question = { id: item.id, name: item.filename.split(/[\\/]/).pop(), size: sizeOf(item), type: item.mime, urls: [...new Set([item.url, item.finalUrl || item.url])] };
+  if (joined.has(item.url)) return suggest({ filename: joined.get(item.url) });
+  const to = await placeOf(item), name = item.filename.split(/[\\/]/).pop();
   waiting.set(item.id, suggest);
+  if (to === 'computer') return toComputer(item.id, name);
+  await chrome.downloads.pause(item.id).catch(() => {}); // a small file may be complete already, and then only its place is open
+  const question = { id: item.id, name, size: sizeOf(item), type: item.mime, urls: [...new Set([item.url, item.finalUrl || item.url])] };
   await chrome.storage.session.set({ [`ask:${item.id}`]: question });
   if (to === 'ask') return askAbout(item.id);
   try {
@@ -56,13 +58,56 @@ chrome.windows.onRemoved.addListener(async (box) => {
   await toComputer(id);
 });
 
-async function toComputer(id) {
-  await chrome.storage.session.remove(`ask:${id}`);
-  const suggest = waiting.get(id);
+const answered = new Set(); // the button and the window that closes after it both say so
+async function toComputer(id, name) {
+  if (answered.has(id)) return;
+  answered.add(id);
+  const suggest = waiting.get(id), { [`ask:${id}`]: question } = await chrome.storage.session.get(`ask:${id}`);
+  if (!suggest && !question) return;
   waiting.delete(id);
-  const [item] = await chrome.downloads.search({ id });
-  if (item?.paused) await chrome.downloads.resume(id).catch(() => {});
+  await chrome.storage.session.remove(`ask:${id}`);
+  const [item] = await chrome.downloads.search({ id }), job = item && await inParts(item, name ?? question.name);
+  if (!job && question) await chrome.downloads.resume(id).catch(() => {}); // it was paused for the question
   suggest?.();
+  if (!job) return;
+  if (await allowed(id)) {
+    await drop(id);
+    if ((await chrome.runtime.getContexts({ contextTypes: ['POPUP'] })).length) return; // the list is open already
+    chrome.action.openPopup().catch(() => notify('', `${name ?? question.name} comes in several parts`, 'The icon of Ferry shows how far it is.'));
+  } else {
+    await parts({ part: 'cancel', id: job });
+    await chrome.downloads.resume(id).catch(() => {});
+  }
+}
+
+// Chrome alone brings programs, because it checks them more closely if it knows where they come from.
+const PROGRAM = /\.(apk|appinstaller|appx(bundle)?|bat|cmd|com|crx|deb|dll|dmg|exe|jar|js|msi|msix(bundle)?|pkg|ps1|reg|rpm|run|scr|sh|vbs)$/i;
+
+// Begins to bring a large file in several parts at once, if you have allowed it and the site sends parts. Otherwise Chrome goes on alone.
+async function inParts({ url, finalUrl = url, referrer, totalBytes, incognito, byExtensionId }, name) {
+  if (totalBytes < 10 * 1024 ** 2 || incognito || PROGRAM.test(name) || !/^https?:/.test(finalUrl) || (byExtensionId && byExtensionId !== chrome.runtime.id)) return null;
+  if (finalUrl.startsWith('http:') && referrer?.startsWith('https:')) return null; // Chrome warns of these
+  if (!(await chrome.permissions.contains(EVERYWHERE))) return null;
+  return parts({ part: 'begin', url: finalUrl, source: url, name, size: totalBytes }).catch(() => null);
+}
+
+// Chrome checks the address and then chooses the place. If it warns, asks for a place or has the whole file already, the file is left to it.
+async function allowed(id) {
+  for (const end = Date.now() + 5000; Date.now() < end; await new Promise((done) => { setTimeout(done, 100); })) {
+    const [item] = await chrome.downloads.search({ id });
+    if (item?.state !== 'in_progress') return false;
+    if (item.filename) return item.danger === 'safe';
+  }
+  return false;
+}
+
+// Ends the download of Chrome, because somebody else brings the file.
+async function drop(id) {
+  await chrome.downloads.cancel(id).catch(() => {});
+  await chrome.downloads.removeFile(id).catch(() => {}); // Chrome waits 15 seconds for an answer and then saves a file that is complete already
+  waiting.get(id)?.();
+  waiting.delete(id);
+  await chrome.downloads.erase({ id });
 }
 
 async function toDrive(id, to) {
@@ -71,11 +116,7 @@ async function toDrive(id, to) {
   const [now = {}] = await chrome.downloads.search({ id }); // a small file may be complete by now, and then its size is known
   const job = await hand(to, { ...question, size: Math.max(question.size, sizeOf(now)) });
   await chrome.storage.session.remove(`ask:${id}`);
-  await chrome.downloads.cancel(id).catch(() => {});
-  await chrome.downloads.removeFile(id).catch(() => {}); // Chrome waits 15 seconds for an answer and then saves a file that is complete already
-  waiting.get(id)?.();
-  waiting.delete(id);
-  await chrome.downloads.erase({ id });
+  await drop(id);
   await watch();
   return job;
 }
@@ -127,6 +168,21 @@ chrome.notifications.onClicked.addListener((link) => {
   if (link.startsWith('https://')) chrome.tabs.create({ url: link });
   chrome.notifications.clear(link);
 });
+
+// A file that came in parts is complete once Chrome has put it into the folder for downloads.
+chrome.downloads.onChanged.addListener(async ({ id, state }) => {
+  if (!state || state.current === 'in_progress') return;
+  const [item] = await chrome.downloads.search({ id });
+  joined.delete(item?.url);
+  if (item?.url.startsWith(`blob:${self.origin}/`)) await parts({ part: 'saved', url: item.url, error: item.error });
+});
+
+// Goes on with the files that were not complete when Chrome was closed.
+async function goOn() {
+  if (await chrome.permissions.contains(EVERYWHERE)) await parts({ part: 'look' }).catch(() => {});
+}
+chrome.runtime.onStartup.addListener(goOn);
+chrome.runtime.onInstalled.addListener(goOn);
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
   if (reason === 'install') chrome.runtime.openOptionsPage();
   if ((await settings()).smallest < 0) await change({ where: 'computer', smallest: 0 }); // before version 0.3 this meant: never ask
@@ -145,6 +201,10 @@ const actions = {
     return job;
   },
   list: () => look(),
+  save: ({ url, name }) => {
+    joined.set(url, name);
+    return chrome.downloads.download({ url });
+  },
   cancel: async ({ id }) => {
     await ask('cancel', { id });
     return look();
