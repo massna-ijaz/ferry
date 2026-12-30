@@ -48,6 +48,7 @@ button:disabled { cursor: default; opacity: .5; }
 .places small { grid-column: 1; font-size: 14.5px; color: var(--soft); }
 .places kbd { grid-row: 1; grid-column: 2; font: inherit; font-size: 14px; color: var(--soft); }
 .say { min-height: 3em; margin-top: 14px; }
+.say::first-letter { text-transform: uppercase; } /* the errors of the script begin with a small letter */
 .say.bad { padding-left: 12px; border-left: 4px solid var(--orange); }
 
 /* ---------- the list ---------- */
@@ -81,5 +82,6 @@ progress::-webkit-progress-value { background: var(--yellow); }
 .setup .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
 .setup form.row input { flex: 1 1 20rem; width: auto; }
 .setup .say { min-height: 0; }
+#share { margin-top: 16px; }
 .setup select { width: auto; margin-top: 8px; padding-right: 2em; }
 @media (prefers-reduced-motion: reduce) { .boat, .boat g, .sign { transition: none !important; animation: none; } }

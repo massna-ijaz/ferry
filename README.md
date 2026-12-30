@@ -26,7 +26,7 @@ It needs Python 3.11 or newer and installs no other package.
 ferry setup
 ```
 
-The command shows five steps: paste the script into a new Apps Script project, deploy it, and copy its address back. From then on the script answers only to your computer.
+The command shows five steps: paste the script into a new Apps Script project, deploy it, and copy its address back. From then on the script answers only to your computer. If your system does not find the command `ferry`, write `python -m ferry` instead.
 
 ## Send a file from a link to Google Drive
 
@@ -34,7 +34,7 @@ The command shows five steps: paste the script into a new Apps Script project, d
 ferry send https://example.com/large.zip
 ```
 
-The file goes to the folder "Ferry" in your Drive. If something stops it, run the same command again: it goes on from the last part that Drive has. If the file is already there, nothing is sent twice.
+The file goes to the folder "Ferry" in your Drive. If something stops it, run the same command again: it goes on from the last part that Drive has. If the file is already there, nothing is sent twice. Put a link with `&` in it in quotes, or your terminal cuts it off there.
 
 To close your laptop while Google works, let it run in the background and look later:
 
@@ -72,7 +72,7 @@ The extension asks at every download: this computer, Google Drive or OneDrive? I
 
 1. [Download this repository](https://github.com/massna-ijaz/ferry/archive/refs/heads/main.zip) and unpack it.
 2. Open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
-3. The settings of the extension show how to connect your Google account. If the command works already, paste the line that `ferry setup --show` prints.
+3. The settings of the extension show how to connect your Google account. If the command works already, paste the line that `ferry setup --show` prints. The other way round, press “Copy the line” there and run `ferry setup LINE`.
 
 You can also let it ask only for files of 10 or 100 MB and more.
 

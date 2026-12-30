@@ -37,8 +37,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--version", action="version", version=f"ferry {__version__} by Massna Ijaz")
     commands = parser.add_subparsers(dest="command", required=True)
     setup = commands.add_parser("setup", help="connect Ferry to your Google account, or OneDrive to Ferry")
-    setup.add_argument("drive", nargs="?", choices=DRIVES, default="google", help="what to connect (default: google, which OneDrive needs too)")
-    setup.add_argument("--url", help="the web app URL, or the line that --show prints on another computer")
+    setup.add_argument("what", nargs="?", default="google", help="google (the default, and OneDrive needs it too), onedrive, or the line that connects another computer")
+    setup.add_argument("--url", help="the web app URL or that line, so that Ferry does not ask")
     setup.add_argument("--show", action="store_true", help="print a line that connects another computer or the Chrome extension")
     setup.add_argument("--new-key", action="store_true", help="make a new key, so that the old one stops working")
     send = commands.add_parser("send", help="move files to your drive, or go on with some that stopped")
@@ -140,7 +140,7 @@ def _cancel(args: argparse.Namespace) -> int:
 def _setup(args: argparse.Namespace) -> int:
     folder, config = home(), {}
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
-    if args.drive == "onedrive":
+    if args.what == "onedrive":
         OneDrive(folder / "onedrive.json").sign_in(show=lambda text: print(text, flush=True), save=lambda text: _write(folder / "onedrive.json", text))
         print("OneDrive is ready. Try: ferry send --to onedrive LINK")
         return 0
@@ -158,14 +158,14 @@ def _setup(args: argparse.Namespace) -> int:
         return 0
     for name, text in script().items():
         (folder / name).write_text(text, "utf-8")
-    url = args.url
+    url = args.url if args.what == "google" else args.what
     if url is None:
         print(STEPS.format(folder=folder, sep=os.sep))
         url = input("Web app URL: ")
     url, _, key = url.strip().partition("#")
     config["key"] = key or config.get("key") or secrets.token_urlsafe(32)
     if not re.fullmatch(r"https://script\.google\.com/(a/)?macros/([\w.-]+/)?s/[\w-]+/exec", url):
-        raise ValueError("this is not the address of a web app. It looks like https://script.google.com/macros/s/.../exec")
+        raise ValueError(f"{url!r} is not the address of a web app. It looks like https://script.google.com/macros/s/.../exec")
     _write(path, json.dumps(config))  # the script may take this key for good, so it must not get lost
     Ferry(url, config["key"]).test()
     _write(path, json.dumps({**config, "url": url}))

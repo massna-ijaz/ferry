@@ -52,6 +52,7 @@ export async function ask(action, more = {}, { url, key } = {}) {
   } catch {
     throw new Refused('Google shows a page instead of the answer of the script. In the deployment, “Execute as” has to be “Me” and “Who has access” has to be “Anyone”');
   }
+  if (answer.kind === 'key') answer.error += '. Copy the line from the computer where Ferry works (“Copy the line” in the settings there, or “ferry setup --show”) and paste it in the settings here. If it is lost, delete the script property “key” in the Project Settings of your script, and connect again';
   if ('kind' in answer) throw new Refused(answer.error, answer.kind);
   return answer;
 }
@@ -62,9 +63,7 @@ export async function connect(text) {
   if (!SCRIPT.test(url)) throw new Refused('This is not the address of a web app. It looks like https://script.google.com/macros/s/.../exec');
   const old = await settings();
   const key = given || (old.url === url && old.key) || btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\W/g, '');
-  const { version } = await ask('hello', {}, { url, key }).catch((error) => {
-    throw error.kind === 'key' ? new Refused('This script belongs to another computer already. Run “ferry setup --show” there and paste the whole line here', 'key') : error;
-  });
+  const { version } = await ask('hello', {}, { url, key });
   if (version !== VERSION) throw new Refused('This script is from another version of Ferry. Paste the new one and deploy it again');
   await change({ url, key });
 }

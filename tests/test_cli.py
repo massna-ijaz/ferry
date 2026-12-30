@@ -3,6 +3,9 @@
 import hashlib
 import json
 import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 from conftest import KEY
@@ -42,17 +45,26 @@ def test_setup(home, monkeypatch, capsys):
     monkeypatch.setenv("FERRY_HOME", str(home.parent / "another computer"))
     assert cli.main(["setup", "--show"]) == 0
     assert "Run `ferry setup` first" in capsys.readouterr().out
-    assert cli.main(["setup", "--url", line]) == 0
-    assert asked[-1] == (EXEC, second["key"], "hello", {"next": None})
-    assert json.loads((home.parent / "another computer" / "config.json").read_text("utf-8")) == second
+    for number, words in enumerate(([line], ["--url", line])):
+        monkeypatch.setenv("FERRY_HOME", str(home.parent / str(number)))
+        assert cli.main(["setup", *words]) == 0
+        assert asked[-1] == (EXEC, second["key"], "hello", {"next": None})
+        assert json.loads((home.parent / str(number) / "config.json").read_text("utf-8")) == second
 
 
-@pytest.mark.parametrize("url", ["", "https://script.google.com/macros/s/x/dev", "https://evil.example/macros/s/x/exec", EXEC + "?a=1"])
+@pytest.mark.parametrize("url", ["", "dropbox", "https://script.google.com/macros/s/x/dev", "https://evil.example/macros/s/x/exec", EXEC + "?a=1"])
 def test_setup_sends_the_key_only_to_google(home, monkeypatch, capsys, url):
     monkeypatch.setattr(ferry.Ferry, "_ask", lambda *_, **__: pytest.fail("the key was sent"))
     monkeypatch.setattr("builtins.input", lambda _: url)
-    assert cli.main(["setup", "--url", url]) == 2
-    assert "not the address of a web app" in capsys.readouterr().err
+    for words in ["--url", url], [url]:
+        assert cli.main(["setup", *words]) == 2
+        assert "not the address of a web app" in capsys.readouterr().err
+
+
+def test_as_a_module():
+    """On Windows the folder of the commands is often not in the PATH, but Python is."""
+    said = subprocess.run([sys.executable, "-m", "ferry", "--version"], capture_output=True, text=True, env={**os.environ, "PYTHONPATH": str(Path(ferry.__file__).parent.parent)})
+    assert said.stdout == f"ferry {ferry.__version__} by Massna Ijaz\n"
 
 
 def test_without_setup(home, capsys):

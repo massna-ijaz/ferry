@@ -272,5 +272,6 @@ def test_connecting(chrome, google):
     # The real address is checked in the tests of the Python side. Here the script is a stand-in, so its address has to be let in.
     code = f"const {{ ask }} = await import('./ferry.js'); return ask('hello', {{}}, {{ url: '{google.at}/exec', key: 'new' }})"
     assert chrome.step("run", "setup.html", code) == {"version": 1}
-    code = f"const {{ ask }} = await import('./ferry.js'); return ask('list', {{}}, {{ url: '{google.at}/exec', key: 'other' }}).catch((error) => error.kind)"
-    assert chrome.step("run", "setup.html", code) == "key"
+    code = f"const {{ ask }} = await import('./ferry.js'); return ask('list', {{}}, {{ url: '{google.at}/exec', key: 'other' }}).catch((error) => [error.kind, error.message])"
+    kind, message = chrome.step("run", "setup.html", code)
+    assert kind == "key" and "delete the script property “key”" in message

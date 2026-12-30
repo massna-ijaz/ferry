@@ -22,7 +22,7 @@ from pathlib import Path
 from ._links import RepoFile, direct, is_repo, repo_files
 from ._onedrive import OneDrive, OneDriveError
 
-__version__ = "0.2.0"
+__version__ = "0.2.1"
 __all__ = ["Ferry", "FerryError", "File", "RepoFile", "Transfer", "repo_files"]
 
 MB = 1024 * 1024
@@ -210,8 +210,9 @@ class Ferry:
             ) from None
         if "kind" in answer:
             hint = (
-                ". Run `ferry setup --show` on the computer where Ferry works, and give that line to `ferry setup` here. If it is "
-                "lost, delete the script property “key” in the Project Settings of your script and run `ferry setup` again"
+                ". Copy the line from the computer where Ferry works (`ferry setup --show`, or “Copy the line” in the settings of the "
+                "extension) and run `ferry setup LINE` here. If it is lost, delete the script property “key” in the Project Settings "
+                "of your script and run `ferry setup` again"
             )
             raise FerryError(answer["error"] + (hint if answer["kind"] == "key" else ""), answer["kind"])
         return answer
