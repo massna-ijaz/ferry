@@ -6,7 +6,6 @@ async function show() {
   const ready = await drives();
   at('google').hidden = at('share').hidden = !ready.google;
   at('onedrive').hidden = !ready.onedrive;
-  at('other').hidden = !(await settings()).microsoft.app; // not before Ferry is registered at Microsoft
 }
 
 async function run(button, say, work, done) {

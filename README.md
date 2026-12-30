@@ -1,12 +1,12 @@
 ![Ferry, a Python library that sends large files from a link straight to Google Drive, by Massna Ijaz](https://raw.githubusercontent.com/massna-ijaz/ferry/main/assets/banner.jpg)
 
-# Ferry: save a file from a URL straight to Google Drive, in Python or Chrome
+# Ferry: save a file from a URL straight to Google Drive or OneDrive, in Python or Chrome
 
 [![PyPI](https://img.shields.io/pypi/v/massnaijaz-ferry)](https://pypi.org/project/massnaijaz-ferry/)
 [![Python](https://img.shields.io/pypi/pyversions/massnaijaz-ferry)](https://pypi.org/project/massnaijaz-ferry/)
 [![Tests](https://github.com/massna-ijaz/ferry/actions/workflows/tests.yml/badge.svg)](https://github.com/massna-ijaz/ferry/actions/workflows/tests.yml)
 
-Ferry is a Python library and command that sends a file from a link to your Google Drive. The file never passes through your computer: it goes from the site to Google's servers and from there to your Drive. With `--background` your computer can even be off. There is also an [extension for Chrome](#send-downloads-from-chrome-to-google-drive) that asks at every download where the file should go.
+Ferry is a Python library and command that sends a file from a link to your Google Drive or OneDrive. The file never passes through your computer: it goes from the site to Google's servers and from there to your drive. With `--background` your computer can even be off. There is also an [extension for Chrome](#send-downloads-from-chrome-to-google-drive-or-onedrive) that asks at every download where the file should go.
 
 On 30 December 2026 an image of Ubuntu of 3.8 GB went to my Google Drive this way. Not one byte of it came through my laptop, and its SHA-256 in Drive was the one that Ubuntu gives.
 
@@ -43,6 +43,17 @@ ferry send --background https://example.com/large.zip
 ferry list
 ```
 
+## Send a file from a link to OneDrive
+
+```bash
+ferry setup onedrive
+ferry send --to onedrive https://example.com/large.zip
+```
+
+The first command shows a code for the sign-in page of Microsoft. The script in your Google account fetches the file for OneDrive too, so connect Google first. It gets only the address of one upload: your login stays on your computer, and Ferry may use only its own folder in OneDrive, Apps/Ferry.
+
+With an account of a company or a school, an administrator has to allow Ferry first.
+
 ## Save a Hugging Face model or dataset to Google Drive
 
 Paste the page of the repository. `--only` picks the files, and the folders stay as they are:
@@ -55,9 +66,9 @@ For a private or gated repository, add `--header "Authorization: Bearer YOUR_TOK
 
 The page of a Kaggle dataset works too, and arrives as one zip file.
 
-## Send downloads from Chrome to Google Drive
+## Send downloads from Chrome to Google Drive or OneDrive
 
-The extension asks at every download: this computer or Google Drive? If you choose Google Drive, Chrome stops its own download, and Google fetches the file instead. If the site gives the file only to your browser, the extension says so, and you can still save it on the computer.
+The extension asks at every download: this computer, Google Drive or OneDrive? If you choose a drive, Chrome stops its own download, and Google fetches the file instead. If the site gives the file only to your browser, the extension says so, and you can still save it on the computer.
 
 1. [Download this repository](https://github.com/massna-ijaz/ferry/archive/refs/heads/main.zip) and unpack it.
 2. Open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
@@ -77,6 +88,7 @@ print(file.name, file.link, file.checked)
 for part in repo_files("https://huggingface.co/openai-community/gpt2", only="*.safetensors"):
     ferry.start(part.link, folder=part.folder, sha256=part.sha256)  # returns at once, Google goes on
 
+ferry.send("https://example.com/large.zip", to="onedrive")
 print(ferry.transfers())
 ```
 
@@ -88,13 +100,13 @@ print(ferry.transfers())
 | [GPT-2](https://huggingface.co/openai-community/gpt2/blob/main/model.safetensors) | 523 MB | 176 s | 3.0 MB/s |
 | [Whisper large-v3](https://huggingface.co/openai/whisper-large-v3/blob/main/model.safetensors), with `--background` | 2.9 GB | 23 min | 2.2 MB/s |
 
-I measured this on 30 December 2026 with a personal Google account, in this order. The speed of your own connection does not matter, but Google slows a script down that has sent a lot: before the second file, mine had sent almost 5 GB that day. Once Google allowed nothing more for a moment. Ferry waited and went on by itself.
+I measured this on 30 December 2026 with a personal Google account, in this order. The speed of your own connection does not matter, but Google slows a script down that has sent a lot: before the second file, mine had sent almost 5 GB that day. Once Google allowed nothing more for a moment. Ferry waited and went on by itself. The file of 119 MB went to my OneDrive in 78 seconds.
 
 ## Questions
 
 ### How do I know that the file is complete?
 
-Ferry always compares the size. It also compares a checksum if you give one or if the site sends one, as Hugging Face does for large files (SHA-256) and Google Cloud Storage for most (MD5). Drive works out its own checksum from the file that it has stored, and the two have to be the same.
+Ferry always compares the size. It also compares a checksum if you give one or if the site sends one, as Hugging Face does for large files (SHA-256) and Google Cloud Storage for most (MD5). Google Drive works out its own checksum from the file that it has stored, and the two have to be the same. OneDrive gives no SHA-256 or MD5, so there Ferry compares only the size.
 
 If the file on the site changes on the way, Ferry stops and does not mix the two versions.
 
@@ -110,9 +122,13 @@ The app is the script that you have just pasted. It runs in your own account, an
 
 No. It has the permission [`drive.file`](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), which covers only the files that the script itself created. Its address is open, because Python has to reach it, but it answers only to the key on your computer, and it keeps only a hash of that key. `ferry setup --new-key` makes a new one.
 
+### What happens with my data?
+
+Nothing of it goes to me. The [privacy page](https://massnaijaz.xyz/ferry/privacy/) says what stays where, and how to remove it.
+
 ### How large can a file be?
 
-The largest one that I have tested has 3.8 GB. Before Ferry begins, it checks that your Google Drive has enough space. Google also has [limits for scripts](https://developers.google.com/apps-script/guides/services/quotas): a free account gets 20,000 requests a day, and Ferry needs two for each 48 MB. In the background a free account can work for 90 minutes a day. When they are used up, `ferry list` says so.
+The largest one that I have tested has 3.8 GB. Before Ferry begins, it checks that your drive has enough space. Google also has [limits for scripts](https://developers.google.com/apps-script/guides/services/quotas): a free account gets 20,000 requests a day, and Ferry needs two for each 48 MB. In the background a free account can work for 90 minutes a day. When they are used up, `ferry list` says so.
 
 ### Which links do not work?
 
@@ -120,7 +136,9 @@ The site has to send files in parts (HTTP range requests). If it cannot, Ferry m
 
 ### What has been tested?
 
-The script moved the files above on Google's own servers, through the same web address that the command and the extension use. The command and the extension have run so far only against a stand-in for Google that runs the same script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
+On 30 December 2026 I ran Ferry against the real Google and the real OneDrive. The command sent files of up to 119 MB from Hugging Face, Kaggle and GitHub, and the script alone the larger ones above. In a real Chrome, the extension handed over downloads from Hugging Face and GitHub. That run found a mistake in version 0.1.0: the extension refused files whose size the site does not tell, such as the zip files of GitHub.
+
+Two things are still open. All of this ran on Linux, and on Windows only the automatic tests have run, with stand-ins for Google and Microsoft. And the code for the extension's sign-in at Microsoft ran with the real Microsoft, but not yet inside the extension. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
 
 ### What else can do this?
 
@@ -134,4 +152,4 @@ Ferry is for people who want nothing between them and Google.
 
 [Massna Ijaz](https://massnaijaz.xyz) is a machine learning and deep learning engineer from Pakistan. He also wrote [Kasauti](https://massnaijaz.xyz/kasauti/), which finds hallucinations in RAG answers, [Fehrist](https://massnaijaz.xyz/fehrist/), which searches the text inside Notion pages, [Baaz](https://massnaijaz.xyz/baaz/), which names the place in a satellite picture, and [Braid](https://massnaijaz.xyz/braid/), which joins several neural networks into one classifier. You can find him on [GitHub](https://github.com/massna-ijaz) and [LinkedIn](https://www.linkedin.com/in/massna-ijaz-ba7278398/).
 
-Ferry is not made by Google, Hugging Face or Kaggle. It has the MIT license.
+Ferry is not made by Google, Microsoft, Hugging Face or Kaggle. It has the MIT license.

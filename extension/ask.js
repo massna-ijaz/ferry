@@ -1,6 +1,5 @@
-import { NAMES, drives, settings, size } from './ferry.js';
+import { NAMES, drives, size } from './ferry.js';
 
-if (!(await settings()).microsoft.app) document.querySelector('[data-to=onedrive]').remove(); // not before Ferry is registered at Microsoft
 const id = Number(location.hash.slice(1)), say = document.getElementById('say'), buttons = [...document.querySelectorAll('[data-to]')];
 const { [`ask:${id}`]: question } = await chrome.storage.session.get(`ask:${id}`), ready = { computer: true, ...(await drives()) };
 

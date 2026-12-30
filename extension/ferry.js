@@ -8,7 +8,7 @@ const DEFAULTS = {
   url: '', key: '', // the script, and the key that it answers to
   onedrive: null, // the login at Microsoft
   smallest: 0, // ask only for files of this many bytes or more; -1 never asks
-  microsoft: { app: '', login: 'https://login.microsoftonline.com/common/oauth2/v2.0/', drive: 'https://graph.microsoft.com/v1.0/me/drive/' },
+  microsoft: { app: 'b2c6726d-29bd-4c21-8277-3461732e23f1', login: 'https://login.microsoftonline.com/common/oauth2/v2.0/', drive: 'https://graph.microsoft.com/v1.0/me/drive/' },
 };
 const SCOPE = 'Files.ReadWrite.AppFolder offline_access'; // only the folder Apps/Ferry
 
@@ -85,7 +85,6 @@ export async function start(to, url, name, headers = {}) {
 
 export async function signIn(interactive = true) {
   const { microsoft } = await settings();
-  if (!microsoft.app) throw new Refused('This version of Ferry is not registered at Microsoft yet', 'drive');
   const verifier = code(crypto.getRandomValues(new Uint8Array(32))), redirect = chrome.identity.getRedirectURL();
   const challenge = code(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
   const page = `${microsoft.login}authorize?${new URLSearchParams({ client_id: microsoft.app, response_type: 'code', redirect_uri: redirect, scope: SCOPE, code_challenge: challenge, code_challenge_method: 'S256', ...(!interactive && { prompt: 'none' }) })}`;
@@ -137,7 +136,7 @@ async function inOneDrive(id) {
 }
 
 async function openOneDrive({ name, folder, size: fileSize }) {
-  const path = [...folder.split('/').slice(1), name].map((part) => encodeURIComponent(part.replace(/["*:<>?\\|]/g, '_').trim())).join('/');
+  const path = [...folder.split('/').slice(1), name].map((part) => encodeURIComponent(part.replace(/["*:<>?\\|%]/g, '_').trim())).join('/'); // OneDrive makes %25 out of a %
   const item = { '@microsoft.graph.conflictBehavior': 'rename' }, open = (more) => graph(`special/approot:/${path}:/createUploadSession`, { item: { ...item, ...more } });
   const { uploadUrl } = await open({ fileSize }).catch((error) => {
     if (error.status === 507) throw new Refused('Your OneDrive has less space left than the file needs', 'drive');

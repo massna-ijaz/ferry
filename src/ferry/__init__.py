@@ -1,4 +1,4 @@
-"""Ferry moves files from links to Google Drive without downloading them to your computer.
+"""Ferry moves files from links to Google Drive or OneDrive without downloading them to your computer.
 
     from ferry import Ferry
 
@@ -19,14 +19,14 @@ from collections.abc import Callable, Mapping
 from dataclasses import dataclass, fields
 from pathlib import Path
 
-from . import _onedrive
 from ._links import RepoFile, direct, is_repo, repo_files
 from ._onedrive import OneDrive, OneDriveError
 
-__version__ = "0.1.0"
+__version__ = "0.2.0"
 __all__ = ["Ferry", "FerryError", "File", "RepoFile", "Transfer", "repo_files"]
 
 MB = 1024 * 1024
+DRIVES = ("google", "onedrive")
 SCRIPT_VERSION = 1
 TRIES = 8  # failures in a row without a new byte in the drive, a quarter of an hour or more
 
@@ -34,8 +34,9 @@ TRIES = 8  # failures in a row without a new byte in the drive, a quarter of an 
 class FerryError(Exception):
     """The file could not be moved. The message says why.
 
-    `kind` is "source" (the site with the file), "drive" (Google Drive), "checksum", "quota" (Google's daily limit), "bandwidth"
-    (Google's limit on the speed), "retry" (no luck after several tries), "key", "script" or "unknown" (no such transfer).
+    `kind` is "source" (the site with the file), "drive" (Google Drive or OneDrive), "checksum", "quota" (Google's daily limit),
+    "bandwidth" (Google's limit on the speed), "retry" (no luck after several tries), "key", "script" or "unknown" (no such
+    transfer).
     """
 
     def __init__(self, message: str, kind: str = "script"):
@@ -101,7 +102,7 @@ class Ferry:
         progress: Callable[[Transfer], object] | None = None,
         part: int = 48 * MB,
     ) -> File:
-        """Moves the file at `url` to the folder "Ferry" in your drive and waits until it is there.
+        """Moves the file at `url` to the folder "Ferry" in your drive and waits until it is there. `to` is "google" or "onedrive".
 
         If it stops halfway, call it again with the same link and it goes on from there. If the file has already
         arrived, you get it back and nothing is sent twice. `folder` is a path inside the folder "Ferry". `headers` go
@@ -169,8 +170,8 @@ class Ferry:
             raise FerryError("the script in your Google account is from another version of Ferry. Run `ferry setup` again")
 
     def _start(self, url, to, name, folder, sha256, md5, headers, background) -> dict:
-        if to not in drives():
-            raise ValueError(f"Ferry can send files to {' or '.join(drives())}, not to {to}")
+        if to not in DRIVES:
+            raise ValueError(f"Ferry can send files to {' or '.join(DRIVES)}, not to {to}")
         if is_repo(url):
             raise FerryError("this link opens a whole repository. Send its files one by one with repo_files(), or use `ferry send`", "source")
         link, better = direct(url)
@@ -214,11 +215,6 @@ class Ferry:
             )
             raise FerryError(answer["error"] + (hint if answer["kind"] == "key" else ""), answer["kind"])
         return answer
-
-
-def drives() -> tuple[str, ...]:
-    """The drives that `to` can name. OneDrive is ready in the code, but waits for the registration of Ferry at Microsoft."""
-    return ("google", "onedrive") if _onedrive.APP else ("google",)
 
 
 def home() -> Path:

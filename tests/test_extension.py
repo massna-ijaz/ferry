@@ -96,7 +96,8 @@ def test_does_not_ask_before_it_is_connected(chrome, link):
 def test_google_drive(ready, link, google, drive, boat):
     ready.click(link)
     ready.step("wait", "ask.html", "return document.getElementById('file').textContent === 'big.zip from files.example'")
-    assert ready.step("run", "ask.html", "return [...document.querySelectorAll('b')].map((one) => one.textContent)") == ["This computer", "Google Drive"]
+    assert ready.step("run", "ask.html", "return [...document.querySelectorAll('b')].map((one) => one.textContent)") == ["This computer", "Google Drive", "OneDrive"]
+    assert "Not connected yet" in ready.step("run", "ask.html", "return document.querySelector('[data-to=onedrive]').textContent")
     assert ready.step("run", "ask.html", "return document.getElementById('crate').textContent") == "1.43 MB"
     assert ready.items()[0]["paused"]
     ready.choose("google")
@@ -208,6 +209,7 @@ def test_link_that_only_works_after_the_redirect(ready, link, site, boat):
 
 def test_onedrive(ready, link, microsoft, google, site):
     ready.store(microsoft={"app": "the-app", "login": microsoft.at + "/login/", "drive": microsoft.at + "/drive/"})
+    assert ready.step("run", "background.js", "return chrome.identity.getRedirectURL()") == "https://gjhknjfjckamfdnagmlmmkgacomebpji.chromiumapp.org/"  # Microsoft knows only this one
     ready.step("run", "background.js", "chrome.runtime.openOptionsPage()")
     ready.step("wait", "setup.html", "return document.getElementById('google').hidden === false")
     ready.step("run", "setup.html", "document.getElementById('microsoft').click()")
@@ -264,7 +266,7 @@ def test_does_not_ask_for_files_of_this_network(ready, link):
 
 def test_connecting(chrome, google):
     chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
-    chrome.step("wait", "setup.html", "return document.getElementById('other').hidden")
+    chrome.step("wait", "setup.html", "return !!document.getElementById('microsoft') && document.getElementById('onedrive').hidden")
     code = "document.getElementById('url').value = 'https://example.com/'; document.querySelector('#connect button').click()"
     chrome.step("wait", "setup.html", f"const said = document.getElementById('said'); if (!said.textContent) {{ {code} }} return said.textContent.startsWith('This is not')")
     # The real address is checked in the tests of the Python side. Here the script is a stand-in, so its address has to be let in.

@@ -6,7 +6,6 @@ The script at Google gets only the address of one upload, which is good for one 
 from __future__ import annotations
 
 import json
-import os
 import re
 import time
 import urllib.error
@@ -15,7 +14,7 @@ from collections.abc import Callable
 from pathlib import Path
 from urllib.parse import quote, urlencode
 
-APP = os.environ.get("FERRY_MICROSOFT_APP", "")  # the public id of the app Ferry at Microsoft
+APP = "b2c6726d-29bd-4c21-8277-3461732e23f1"  # the public id of the app Ferry at Microsoft
 LOGIN = "https://login.microsoftonline.com/common/oauth2/v2.0/"
 DRIVE = "https://graph.microsoft.com/v1.0/me/drive/"
 SCOPE = "Files.ReadWrite.AppFolder offline_access"  # only the folder Apps/Ferry
@@ -36,8 +35,6 @@ class OneDrive:
 
     def sign_in(self, show: Callable[[str], object], save: Callable[[str], object]) -> None:
         """Shows an address and a code, and waits until somebody has typed the code there."""
-        if not APP:
-            raise OneDriveError("this version of Ferry is not registered at Microsoft yet")
         asked = self._post("devicecode", client_id=APP, scope=SCOPE)
         show(asked["message"])
         wait, end = int(asked.get("interval", 5)), time.monotonic() + int(asked["expires_in"])
@@ -56,7 +53,7 @@ class OneDrive:
     def open(self, name: str, folder: str, size: int) -> str:
         """Opens an upload in Apps/Ferry and returns its address."""
         parts = [*folder.split("/")[1:], name]  # the app folder is called Ferry already
-        path = "/".join(quote(re.sub(r'["*:<>?\\|]', "_", part).strip()) for part in parts)
+        path = "/".join(quote(re.sub(r'["*:<>?\\|%]', "_", part).strip()) for part in parts)  # it makes %25 out of a %
         item = {"@microsoft.graph.conflictBehavior": "rename", "fileSize": size}
         try:
             return self._graph(f"special/approot:/{path}:/createUploadSession", {"item": item})["uploadUrl"]

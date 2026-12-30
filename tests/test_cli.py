@@ -55,15 +55,6 @@ def test_setup_sends_the_key_only_to_google(home, monkeypatch, capsys, url):
     assert "not the address of a web app" in capsys.readouterr().err
 
 
-def test_onedrive_is_not_offered_before_it_works(home, capsys):
-    for words in (["send", "--to", "onedrive", "https://example.com/a"], ["setup", "onedrive"]):
-        with pytest.raises(SystemExit):
-            cli.main(words)
-    assert "onedrive" not in capsys.readouterr().out.lower()
-    with pytest.raises(ValueError, match="to google, not to onedrive"):
-        ferry.Ferry(EXEC, KEY).send("https://example.com/a", to="onedrive")
-
-
 def test_without_setup(home, capsys):
     assert cli.main(["list"]) == 2
     assert "Run `ferry setup` first" in capsys.readouterr().err
@@ -130,6 +121,7 @@ def test_repository(ready, repo, site, drive, capsys):
     assert out.startswith(f"{repo}: 4 files, 1.5 MB\n  .keep is empty, so it stays behind\n")
     assert err == "ferry: config.json: the site has no file at this link (error 404)\n"
     assert out.count("is in Google Drive, and its SHA256 is right") == 2
+    assert "\nmodels/tiny-model/onnx/big one.onnx, 500.0 KB\n" in out  # the folder, because a repository may have the same name twice
     assert cli.main(["send", repo, "--folder", "models"]) == 0  # sends only the one that is missing
     assert sum(file["name"] == "model.bin" for file in drive.files.values()) == 1
     names = {file["name"] for file in drive.files.values() if "mimeType" in file}

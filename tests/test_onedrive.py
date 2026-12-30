@@ -125,8 +125,8 @@ def test_account_of_a_company(ready, site, microsoft):
 
 def test_names_that_onedrive_refuses(ready, site, microsoft):
     site.files["/a"] = DATA
-    file = ready.send(site.at + "/a", to="onedrive", name='what? "50%" #1.zip')
-    assert microsoft.files[file.id]["path"] == "what_ _50%_ #1.zip"
+    file = ready.send(site.at + "/a", to="onedrive", name='what? "50%" #1.zip', folder="100%/ایک #2")
+    assert microsoft.files[file.id]["path"] == "100_/ایک #2/what_ _50__ #1.zip"
 
 
 def test_other_drives(ready, site):

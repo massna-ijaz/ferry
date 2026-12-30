@@ -12,10 +12,9 @@ const folder = mkdtempSync(join(tmpdir(), 'ferry-chrome-')), extension = join(fo
 cpSync(source, extension, { recursive: true });
 const manifest = JSON.parse(readFileSync(join(extension, 'manifest.json')));
 manifest.host_permissions.push('http://127.0.0.1/*'); // the stand-ins
-manifest.permissions.push('identity'); // for OneDrive, which is not switched on yet
 writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
 const profile = join(folder, 'profile');
-const id = [...createHash('sha256').update(extension).digest('hex').slice(0, 32)].map((digit) => String.fromCharCode(97 + parseInt(digit, 16))).join('');
+const id = [...createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32)].map((digit) => String.fromCharCode(97 + parseInt(digit, 16))).join('');
 mkdirSync(join(profile, 'Default'), { recursive: true });
 writeFileSync(join(profile, 'Default', 'Preferences'), JSON.stringify({ download: { default_directory: downloads, prompt_for_download: false }, profile: { default_content_setting_values: { automatic_downloads: 1 } } }));
 

@@ -12,7 +12,7 @@ import sys
 import time
 import urllib.error
 
-from . import MB, Ferry, FerryError, Transfer, __version__, drives, home, repo_files, script
+from . import DRIVES, MB, Ferry, FerryError, Transfer, __version__, home, repo_files, script
 from ._links import is_repo, refused
 from ._onedrive import OneDrive, OneDriveError
 
@@ -33,15 +33,17 @@ Ferry needs a small script in your own Google account. You do this once:
 
 
 def main(argv: list[str] | None = None) -> int:
-    parser = argparse.ArgumentParser(prog="ferry", description="Move files from links to Google Drive without downloading them.")
+    parser = argparse.ArgumentParser(prog="ferry", description="Move files from links to Google Drive or OneDrive without downloading them.")
     parser.add_argument("--version", action="version", version=f"ferry {__version__} by Massna Ijaz")
     commands = parser.add_subparsers(dest="command", required=True)
-    setup = commands.add_parser("setup", help="connect Ferry to your Google account")
+    setup = commands.add_parser("setup", help="connect Ferry to your Google account, or OneDrive to Ferry")
+    setup.add_argument("drive", nargs="?", choices=DRIVES, default="google", help="what to connect (default: google, which OneDrive needs too)")
     setup.add_argument("--url", help="the web app URL, or the line that --show prints on another computer")
     setup.add_argument("--show", action="store_true", help="print a line that connects another computer or the Chrome extension")
     setup.add_argument("--new-key", action="store_true", help="make a new key, so that the old one stops working")
     send = commands.add_parser("send", help="move files to your drive, or go on with some that stopped")
     send.add_argument("link", nargs="+", help="the link of a file, or the page of a Hugging Face repository or Kaggle dataset")
+    send.add_argument("--to", choices=DRIVES, default="google", help="the drive that gets the files (default: google)")
     send.add_argument("-b", "--background", action="store_true", help="let Google finish alone, also when this computer is off")
     send.add_argument("--only", action="append", metavar="PATTERN", help="which files of a repository, for example '*.safetensors'")
     send.add_argument("--folder", help="a folder inside the folder Ferry in your drive")
@@ -52,11 +54,6 @@ def main(argv: list[str] | None = None) -> int:
     commands.add_parser("list", help="show the transfers of the last week")
     cancel = commands.add_parser("cancel", help="drop an unfinished transfer")
     cancel.add_argument("id")
-    setup.set_defaults(drive="google")
-    send.set_defaults(to="google")
-    if len(drives()) > 1:
-        setup.add_argument("drive", nargs="?", choices=drives(), default="google")
-        send.add_argument("--to", choices=drives(), default="google", help="the drive that gets the files (default: google)")
     args = parser.parse_args(argv)
 
     if isinstance(sys.stdout, io.TextIOWrapper):  # Windows sends text to files and pipes without Urdu or emoji
@@ -65,6 +62,9 @@ def main(argv: list[str] | None = None) -> int:
         return {"setup": _setup, "send": _send, "list": _list, "cancel": _cancel}[args.command](args)
     except urllib.error.HTTPError as error:
         print(f"ferry: {refused(error)}", file=sys.stderr)
+    except BrokenPipeError:  # somebody wanted only the first lines, as in `ferry list | head`
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return 0
     except (FerryError, OneDriveError, OSError, ValueError) as error:
         print(f"ferry: {error}", file=sys.stderr)
     except KeyboardInterrupt:
@@ -107,7 +107,8 @@ def _send(args: argparse.Namespace) -> int:
                 print(f"{job.id}  {job.name}, {_size(job.size)}: " + (f"already in {NAMES[args.to]}" if job.done else "Google goes on with it"))
                 continue
             done = ferry.send(**file, to=args.to, headers=headers, progress=_Lines())
-            proof = "its size is right. There was no checksum to compare" if done.checked == "size" else f"its {done.checked.upper()} is right"
+            missing = "OneDrive gives no checksum to compare" if args.to == "onedrive" else "There was no checksum to compare"
+            proof = f"its size is right. {missing}" if done.checked == "size" else f"its {done.checked.upper()} is right"
             print(f"{done.name} is in {NAMES[args.to]}, and {proof}.\n{done.link}")
         except FerryError as error:
             if len(files) == 1 or error.kind in ("key", "script", "quota"):
@@ -140,7 +141,7 @@ def _setup(args: argparse.Namespace) -> int:
     folder, config = home(), {}
     folder.mkdir(mode=0o700, parents=True, exist_ok=True)
     if args.drive == "onedrive":
-        OneDrive(folder / "onedrive.json").sign_in(show=print, save=lambda text: _write(folder / "onedrive.json", text))
+        OneDrive(folder / "onedrive.json").sign_in(show=lambda text: print(text, flush=True), save=lambda text: _write(folder / "onedrive.json", text))
         print("OneDrive is ready. Try: ferry send --to onedrive LINK")
         return 0
     path = folder / "config.json"
@@ -186,7 +187,7 @@ class _Lines:
     def __call__(self, now: Transfer) -> None:
         if self.began is None:
             self.began = time.monotonic(), now.sent
-            print(f"{now.name}, {_size(now.size)}" + (f", going on from {_size(now.sent)}" if 0 < now.sent < now.size else ""), flush=True)
+            print(f"{'/'.join([*now.folder.split('/')[1:], now.name])}, {_size(now.size)}" + (f", going on from {_size(now.sent)}" if 0 < now.sent < now.size else ""), flush=True)
         elif now.waiting:
             print(f"  waiting: {now.waiting}", flush=True)
         else:

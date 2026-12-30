@@ -5,13 +5,13 @@ build-backend = "hatchling.build"
 [project]
 name = "massnaijaz-ferry"
 dynamic = ["version"]
-description = "Save files from a URL straight to Google Drive in Python, without downloading them: large files, Hugging Face models and datasets, resumable, with checksums. By Massna Ijaz."
+description = "Save files from a URL straight to Google Drive or OneDrive in Python, without downloading them: large files, Hugging Face models and datasets, resumable, with checksums. By Massna Ijaz."
 readme = "README.md"
 requires-python = ">=3.11"
 license = "MIT"
 license-files = ["LICENSE"]
 authors = [{ name = "Massna Ijaz" }]
-keywords = ["google-drive", "url-to-google-drive", "save-to-google-drive", "remote-upload", "large-files", "resumable-upload", "google-apps-script", "hugging-face", "kaggle", "chrome-extension", "cli"]
+keywords = ["google-drive", "url-to-google-drive", "save-to-google-drive", "onedrive", "remote-upload", "large-files", "resumable-upload", "google-apps-script", "hugging-face", "kaggle", "chrome-extension", "cli"]
 classifiers = [
     "Development Status :: 3 - Alpha",
     "Environment :: Console",

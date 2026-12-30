@@ -197,7 +197,7 @@ class Microsoft(Server):
         if method == "GET":
             file = self.files.get(unquote(path.removeprefix("/drive/items/")))
             return self.say(200, file) if file else self.say(404, {"error": {"code": "itemNotFound", "message": "Item not found"}})
-        name = unquote(re.fullmatch(r"/drive/special/approot:/(.+):/createUploadSession", path)[1])
+        name = unquote(re.fullmatch(r"/drive/special/approot:/(.+):/createUploadSession", path)[1].replace("%25", "%2525"))  # as the real one
         item = json.loads(body)["item"]
         self.opened.append(item)
         if not self.personal and "fileSize" in item:
