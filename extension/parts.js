@@ -65,10 +65,11 @@ function rest() {
 const actions = {
   look: rest,
   // Gives the id of the new job, or the reason why there is none.
-  async begin(file) {
-    // The parts and the joined file need room at the same time. With the permission “unlimitedStorage”, Chrome says how much there is.
-    const { quota, usage } = await navigator.storage.estimate(), need = jobs().reduce((sum, { size, got }) => sum + 2 * size - got, 2 * file.size);
-    if (quota - usage < need) return { why: 'this computer has too little space left for the parts' };
+  async begin({ folder, ...file }) {
+    // With the permission “unlimitedStorage”, the browser says how much space there is on its drive, which is nearly always C:.
+    // The parts and then the joined file need it at the same time, unless the folder for downloads is on another drive.
+    const { quota, usage } = await navigator.storage.estimate(), copies = /^[^c]:/i.test(folder) ? 1 : 2;
+    if (quota - usage < jobs().reduce((sum, { size, got }) => sum + copies * size - got, copies * file.size)) return { why: 'the drive of the browser has too little space left for the parts' };
     const id = crypto.randomUUID();
     const clock = new Promise((done) => { setTimeout(done, 8000, { error: 'the site did not answer in time' }); }); // Chrome waits 15 seconds for an answer
     const { state, error } = await Promise.race([run({ id, ...file, time: Date.now(), got: 0 }), clock]);

@@ -69,6 +69,17 @@ at('allow').addEventListener('click', () => run(at('allow'), at('said'), connect
 at('leave').addEventListener('click', () => run(at('leave'), at('said'), leaveGoogle, 'Ferry is disconnected. Your files stay in your Drive.'));
 at('microsoft').addEventListener('click', () => run(at('microsoft'), at('told'), () => signIn(), 'You are signed in.'));
 at('out').addEventListener('click', () => run(at('out'), at('told'), signOut, 'You are signed out.'));
+at('change').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://settings/downloads' }));
+at('open').addEventListener('click', () => chrome.downloads.showDefaultFolder());
+
+// The browser does not tell its folder, but it knows where the last file went.
+async function showFolder() {
+  const [last] = await chrome.downloads.search({ state: 'complete', orderBy: ['-startTime'], limit: 1 });
+  if (last) at('folder').textContent = `All files go to the folder for downloads of your browser. The last one went to ${last.filename.replace(/[\\/][^\\/]*$/, '')}.`;
+}
+await showFolder();
+chrome.downloads.onChanged.addListener(showFolder);
+
 // Turned off, the permission stays, but Ferry does not use it: together with it, Chrome would also take away the access to script.google.com.
 at('faster').addEventListener('click', async () => change({ fast: at('fast').hidden && await chrome.permissions.request(EVERYWHERE) }));
 at('places').addEventListener('change', ({ target }) => change({ where: target.value }));

@@ -45,7 +45,7 @@ class Chrome:
         """Clicks a link on a page of the site."""
         page = link.rpartition("/")[0] + "/page"
         self.step("open", url=page)
-        self.step("wait", page, "return document.readyState === 'complete'")
+        self.step("wait", page, f"return document.readyState === 'complete' && location.href === {json.dumps(page)}")
         self.step("run", page, f"const a = document.createElement('a'); a.href = {json.dumps(link)}; document.body.append(a); a.click()")
 
     def choose(self, to: str):
@@ -523,6 +523,15 @@ def big(site, link):
     return data
 
 
+def test_folder(ready, link):
+    ready.store(where="computer")
+    ready.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    ready.click(link)
+    ready.step("wait", "setup.html", f"return document.getElementById('folder').textContent.endsWith(' The last one went to ' + {json.dumps(str(ready.folder))} + '.')")
+    ready.step("run", "setup.html", "document.getElementById('change').click()")
+    ready.step("wait", "chrome://settings/downloads", "return document.title.includes('Settings')")
+
+
 @in_parts
 def test_large_file_in_parts(chrome, link, site, big):
     site.speed = 10_000_000  # otherwise Chrome is faster
@@ -589,7 +598,7 @@ def test_bar_shows_the_parts(chrome, link, site, big):
 
 @in_parts
 def test_turning_the_parts_off_and_on(chrome, link, site, big, boat):
-    site.speed = 20_000_000
+    site.speed = 5_000_000
     chrome.store(url=boat._url, key=KEY, where="computer")
     chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
     for on in (False, True):
@@ -668,5 +677,5 @@ def test_chrome_alone_if_there_is_little_space(chrome, link, site, big):
     chrome.step("run", "parts.html", "navigator.storage.estimate = async () => ({ quota: 79_000_000, usage: 0 })")  # the parts and the file need 80 MB
     chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
     chrome.click(link)
-    chrome.step("wait", "popup.html", "return document.querySelector('.why')?.textContent === 'In one part: this computer has too little space left for the parts.'")
+    chrome.step("wait", "popup.html", "return document.querySelector('.why')?.textContent === 'In one part: the drive of the browser has too little space left for the parts.'")
     assert chrome.saved("big.zip") == big and asked(site) == []

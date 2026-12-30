@@ -72,43 +72,44 @@ async function toComputer(id, name) {
   if (!suggest && !question) return;
   waiting.delete(id);
   await chrome.storage.session.remove(`ask:${id}`);
-  const [item] = await chrome.downloads.search({ id }), { id: job, why } = item ? await inParts(item, name ?? question.name) : {};
-  if (!job && question) await chrome.downloads.resume(id).catch(() => {}); // it was paused for the question
   await letGo(id, suggest);
-  const refusal = job ? await refusalOf(id) : why;
-  if (job && !refusal) {
-    await drop(id);
-    if ((await chrome.runtime.getContexts({ contextTypes: ['POPUP'] })).length) return; // the list is open already
-    chrome.action.openPopup().catch(() => notify('', `${name ?? question.name} comes in several parts`, 'The icon of Ferry shows how far it is.'));
-    return;
-  }
-  if (job) {
-    await parts({ part: 'cancel', id: job });
-    await chrome.downloads.resume(id).catch(() => {});
-  }
-  if (refusal) await chrome.storage.session.set({ [`alone:${id}`]: refusal }); // the list shows it
+  const why = await inParts(id, name ?? question.name).catch(({ message }) => message);
+  if (why === null) return;
+  if (question) await chrome.downloads.resume(id).catch(() => {}); // it was paused for the question
+  if (why) await chrome.storage.session.set({ [`alone:${id}`]: why }); // the list shows it
 }
 
 // The browser alone brings programs, because it checks them more closely if it knows where they come from.
 const PROGRAM = /\.(apk|appinstaller|appx(bundle)?|bat|cmd|com|crx|deb|dll|dmg|exe|jar|js|msi|msix(bundle)?|pkg|ps1|reg|rpm|run|scr|sh|vbs)$/i;
 
-// Begins to bring a large file in several parts at once and gives the id of the job. Otherwise the browser goes on alone, and `why` says why.
-async function inParts({ url, finalUrl = url, referrer, totalBytes, incognito, byExtensionId }, name) {
-  if (totalBytes < LARGE || incognito || !/^https?:/.test(finalUrl) || (byExtensionId && byExtensionId !== chrome.runtime.id)) return {};
-  if (!(await isFast())) return { why: 'off' };
-  if (PROGRAM.test(name)) return { why: 'the browser checks programs itself' };
-  if (finalUrl.startsWith('http:') && referrer?.startsWith('https:')) return { why: 'the link is not secure, so the browser checks it itself' };
-  return parts({ part: 'begin', url: finalUrl, source: url, name, size: totalBytes }).catch(({ message }) => ({ why: message }));
-}
+// Brings a large file in several parts at once, and then gives null. Otherwise the browser goes on alone, and the answer is the reason, or '' for a file that nobody expects in parts.
+async function inParts(id, name) {
+  const [{ url, finalUrl = url, referrer, totalBytes, incognito, byExtensionId }] = await chrome.downloads.search({ id });
+  if (totalBytes < LARGE || incognito || !/^https?:/.test(finalUrl) || (byExtensionId && byExtensionId !== chrome.runtime.id)) return '';
+  if (!(await isFast())) return 'off';
+  if (PROGRAM.test(name)) return 'the browser checks programs itself';
+  if (finalUrl.startsWith('http:') && referrer?.startsWith('https:')) return 'the link is not secure, so the browser checks it itself';
 
-// The browser checks the address and then chooses the place. If it warns, asks for a place or has the whole file already, the file is left to it.
-async function refusalOf(id) {
-  for (const end = Date.now() + 5000; Date.now() < end; await new Promise((done) => { setTimeout(done, 100); })) {
-    const [item] = await chrome.downloads.search({ id });
-    if (item?.state !== 'in_progress') return 'the browser was faster';
-    if (item.filename) return item.danger === 'safe' ? '' : 'the browser checks this file itself';
+  // The browser checks the address and then chooses the place.
+  let item;
+  for (const end = Date.now() + 5000; !item?.filename; await new Promise((done) => { setTimeout(done, 100); })) {
+    [item] = await chrome.downloads.search({ id });
+    if (item?.state !== 'in_progress') return '';
+    if (Date.now() > end) return 'the browser asks you for the place itself';
   }
-  return 'the browser asks you for the place itself';
+  if (item.danger !== 'safe') return 'the browser checks this file itself';
+  const { id: job, why } = await parts({ part: 'begin', url: finalUrl, source: url, name, size: totalBytes, folder: item.filename.replace(/[\\/][^\\/]*$/, '') });
+  if (!job) return why;
+  [item] = await chrome.downloads.search({ id });
+  if (item?.state !== 'in_progress') { // the browser was faster, or somebody cancelled it
+    await parts({ part: 'cancel', id: job });
+    return '';
+  }
+  await drop(id);
+  if (!(await chrome.runtime.getContexts({ contextTypes: ['POPUP'] })).length) {
+    chrome.action.openPopup().catch(() => notify('', `${name} comes in several parts`, 'The icon of Ferry shows how far it is.'));
+  }
+  return null;
 }
 
 // Ends the download of Chrome, because somebody else brings the file.

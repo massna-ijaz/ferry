@@ -8,7 +8,6 @@ import re
 import shutil
 import subprocess
 import threading
-import time
 import urllib.request
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -50,7 +49,7 @@ class Server:
                 speed = outer.speed(self.headers["Range"]) if callable(outer.speed) else outer.speed
                 for start in range(0, len(answer), 1 << 16) if speed else ():
                     self.wfile.write(answer[start : start + (1 << 16)])
-                    time.sleep((1 << 16) / speed)
+                    threading.Event().wait((1 << 16) / speed)  # some tests replace time.sleep
                 if not speed:
                     self.wfile.write(answer)
 
