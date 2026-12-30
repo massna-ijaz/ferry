@@ -8,7 +8,7 @@ const DEFAULTS = {
   // The script behind the button “Connect Google”. Google runs it as whoever is signed in, in their own account.
   shared: 'https://script.google.com/macros/s/AKfycbxd6JQ7plAeQea65gk2MwSidxyH-pvcDavi0n7w8XKHeNRzE3anNznFzfbQQIEjqWTp/exec',
   url: '', key: '', account: '', // the script in use, the key if it is one of your own, and whose Drive gets the files
-  onedrive: null, // the login at Microsoft
+  onedrive: false, // whether you have signed in to Microsoft; the login itself is only in the memory of Chrome
   smallest: 0, // ask only for files of this many bytes or more; -1 never asks
   microsoft: { app: 'b2c6726d-29bd-4c21-8277-3461732e23f1', login: 'https://login.microsoftonline.com/common/oauth2/v2.0/', drive: 'https://graph.microsoft.com/v1.0/me/drive/' },
 };
@@ -131,8 +131,13 @@ export async function signIn(interactive = true) {
   const page = `${microsoft.login}authorize?${new URLSearchParams({ client_id: microsoft.app, response_type: 'code', redirect_uri: redirect, scope: SCOPE, code_challenge: challenge, code_challenge_method: 'S256', ...(!interactive && { prompt: 'none' }) })}`;
   const back = await chrome.identity.launchWebAuthFlow({ url: page, interactive }).catch(() => null);
   const answer = new URL(back ?? 'about:blank').searchParams;
-  if (!answer.get('code')) throw new Refused(answer.get('error_description') || 'You are not signed in to Microsoft', 'drive');
-  await keep(await token({ grant_type: 'authorization_code', code: answer.get('code'), redirect_uri: redirect, code_verifier: verifier }));
+  if (!answer.get('code')) throw new Refused(interactive ? answer.get('error_description') || 'You are not signed in to Microsoft' : 'Your login at Microsoft has ended. Open the settings of Ferry and sign in again', 'drive');
+  return keep(await token({ grant_type: 'authorization_code', code: answer.get('code'), redirect_uri: redirect, code_verifier: verifier }));
+}
+
+export async function signOut() {
+  await chrome.storage.session.remove('login');
+  await change({ onedrive: false });
 }
 
 const code = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');
@@ -146,23 +151,24 @@ async function token(form) {
 }
 
 async function keep(answer) {
-  const { onedrive } = await settings();
-  const login = { access: answer.access_token, refresh: answer.refresh_token || onedrive?.refresh, until: Date.now() + answer.expires_in * 1000 };
-  await change({ onedrive: login });
+  const { login: old } = await chrome.storage.session.get('login');
+  const login = { access: answer.access_token, refresh: answer.refresh_token || old?.refresh, until: Date.now() + answer.expires_in * 1000 };
+  await chrome.storage.session.set({ login });
+  await change({ onedrive: true });
   return login;
 }
 
 async function graph(path, body) {
-  let { microsoft, onedrive } = await settings();
+  const { microsoft, onedrive } = await settings();
   if (!onedrive) throw new Refused('Ferry is not signed in to OneDrive. Open the settings of Ferry', 'drive');
-  if (onedrive.until < Date.now() + 60000) {
-    onedrive = await token({ grant_type: 'refresh_token', refresh_token: onedrive.refresh }).then(keep, async () => {
-      await signIn(false); // the login lasts a day, and Microsoft renews it without a question while you are signed in there
-      return (await settings()).onedrive;
-    });
+  let { login } = await chrome.storage.session.get('login');
+  if (!(login?.until > Date.now() + 60000)) {
+    // The login lasts a day at most and ends with Chrome. Microsoft gives a new one without a question while you are signed in there.
+    const renewed = login ? token({ grant_type: 'refresh_token', refresh_token: login.refresh }).then(keep) : Promise.reject();
+    login = await renewed.catch(() => signIn(false));
   }
   const response = await fetch(microsoft.drive + path, {
-    method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { Authorization: `Bearer ${onedrive.access}`, 'Content-Type': 'application/json' },
+    method: body ? 'POST' : 'GET', body: body && JSON.stringify(body), headers: { Authorization: `Bearer ${login.access}`, 'Content-Type': 'application/json' },
   });
   const answer = await response.json().catch(() => ({}));
   if (!response.ok) throw Object.assign(new Refused(`Microsoft says: ${answer.error?.message ?? `error ${response.status}`}`, 'drive'), { status: response.status });

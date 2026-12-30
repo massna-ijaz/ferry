@@ -2,7 +2,7 @@ cff-version: 1.2.0
 message: "If you use Ferry in your work, please cite it."
 type: software
 title: "Ferry: files from a link to Google Drive or OneDrive"
-version: 0.2.1
+version: 0.3.0
 authors:
   - family-names: Ijaz
     given-names: Massna

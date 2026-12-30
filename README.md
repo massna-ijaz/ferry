@@ -72,9 +72,11 @@ The extension asks at every download: this computer, Google Drive or OneDrive? I
 
 1. [Download this repository](https://github.com/massna-ijaz/ferry/archive/refs/heads/main.zip) and unpack it.
 2. Open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
-3. The settings of the extension show how to connect your Google account. If the command works already, paste the line that `ferry setup --show` prints. The other way round, press “Copy the line” there and run `ferry setup LINE`.
+3. The settings open. Press “Connect Google” and give your permission.
 
-You can also let it ask only for files of 10 or 100 MB and more.
+That is all. There is nothing to paste, and Python is not needed. If you want files in OneDrive too, sign in to Microsoft there. You can also let it ask only for files of 10 or 100 MB and more.
+
+The button uses a script that I have published. Google runs it in your own account and shows me neither your links nor your files. If you prefer the script that you pasted yourself, open “For developers” in the settings and paste the line that `ferry setup --show` prints. The other way round, press “Copy the line” there and run `ferry setup LINE`.
 
 ## Use it in Python
 
@@ -116,11 +118,13 @@ No. Your computer sends the link and asks about once a minute how far the file i
 
 ### Google says that it has not verified this app. Is that a problem?
 
-The app is the script that you have just pasted. It runs in your own account, and you can read all of it in [Ferry.gs](https://github.com/massna-ijaz/ferry/blob/main/src/ferry/Ferry.gs). Choose Advanced and then “Go to Ferry”.
+After `ferry setup`, the app is the script that you have just pasted. Behind “Connect Google” it is mine: the same script with [a few lines for more than one user](https://github.com/massna-ijaz/ferry/tree/main/shared). Both run in your own account, and you can read all of it in [Ferry.gs](https://github.com/massna-ijaz/ferry/blob/main/src/ferry/Ferry.gs). Choose Advanced and then “Go to Ferry”.
+
+Until Google has checked my script, only 100 people can connect with the button. A script of your own has no such limit.
 
 ### Can the script see my other files in Google Drive?
 
-No. It has the permission [`drive.file`](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), which covers only the files that the script itself created. Its address is open, because Python has to reach it, but it answers only to the key on your computer, and it keeps only a hash of that key. `ferry setup --new-key` makes a new one.
+No. It has the permission [`drive.file`](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), which covers only the files that the script itself created. The address of your own script is open, because Python has to reach it, but it answers only to the key on your computer, and it keeps only a hash of that key. `ferry setup --new-key` makes a new one. The script behind “Connect Google” needs no key, because Google asks who you are.
 
 ### What happens with my data?
 
@@ -136,9 +140,9 @@ The site has to send files in parts (HTTP range requests). If it cannot, Ferry m
 
 ### What has been tested?
 
-On 30 December 2026 I ran Ferry against the real Google and the real OneDrive. The command sent files of up to 119 MB from Hugging Face, Kaggle and GitHub, and the script alone the larger ones above. In a real Chrome, the extension handed over downloads from Hugging Face and GitHub. That run found a mistake in version 0.1.0: the extension refused files whose size the site does not tell, such as the zip files of GitHub.
+On 30 December 2026 I ran Ferry against the real Google and the real OneDrive. The command sent files of up to 119 MB from Hugging Face, Kaggle and GitHub, and the script alone the larger ones above. In a real Chrome, the extension handed over downloads from Hugging Face and GitHub. The script behind “Connect Google” brought a file of 119 MB to my Drive in the background.
 
-Two things are still open. All of this ran on Linux, and on Windows only the automatic tests have run, with stand-ins for Google and Microsoft. And the code for the extension's sign-in at Microsoft ran with the real Microsoft, but not yet inside the extension. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
+Three things are still open. All of this ran on Linux, and on Windows only the automatic tests have run, with stand-ins for Google and Microsoft. The extension has used “Connect Google” only in these automatic tests. And the code for its sign-in at Microsoft ran with the real Microsoft, but not yet inside the extension. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
 
 ### What else can do this?
 

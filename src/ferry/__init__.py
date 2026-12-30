@@ -22,7 +22,7 @@ from pathlib import Path
 from ._links import RepoFile, direct, is_repo, repo_files
 from ._onedrive import OneDrive, OneDriveError
 
-__version__ = "0.2.1"
+__version__ = "0.3.0"
 __all__ = ["Ferry", "FerryError", "File", "RepoFile", "Transfer", "repo_files"]
 
 MB = 1024 * 1024

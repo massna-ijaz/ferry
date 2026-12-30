@@ -234,8 +234,8 @@ def test_onedrive(ready, link, microsoft, google, site):
     assert "access-" not in google.tell("/store")
 
     # The login has ended, but Microsoft still knows the browser.
-    login = ready.step("run", "background.js", "return (await chrome.storage.local.get('onedrive')).onedrive")
-    ready.store(onedrive={**login, "until": 0, "refresh": "old"})
+    assert "access-" not in ready.step("run", "background.js", "return JSON.stringify(await chrome.storage.local.get(null))")  # it is not on the disk
+    ready.step("run", "background.js", "const { login } = await chrome.storage.session.get('login'); await chrome.storage.session.set({ login: { ...login, until: 0, refresh: 'old' } })")
     site.files["/c.zip"] = DATA
     ready.step("run", "background.js", "chrome.action.openPopup?.call; await chrome.tabs.create({ url: 'popup.html' })")
     ready.step("wait", "popup.html", "return document.getElementById('to').options.length === 2")
@@ -244,9 +244,18 @@ def test_onedrive(ready, link, microsoft, google, site):
     google.tell("/minute")
     assert len(microsoft.files) == 2
 
+    # After Chrome has been closed, Microsoft may still know the browser or not.
+    send = "const { start } = await import('./ferry.js'); return start('onedrive', %s).then((job) => job.name, (error) => error.message)"
+    ready.step("run", "background.js", "await chrome.storage.session.remove('login')")
+    assert ready.step("run", "popup.html", send % json.dumps(link.replace("big", "c"))) == "c.zip"
+    ready.step("run", "background.js", "await chrome.storage.session.remove('login')")
+    microsoft.login = ["login_required"]
+    assert ready.step("run", "popup.html", send % json.dumps(link)) == "Your login at Microsoft has ended. Open the settings of Ferry and sign in again"
+    microsoft.login = []
+
     ready.step("run", "setup.html", "document.getElementById('out').click()")
     ready.step("wait", "setup.html", "return document.getElementById('told').textContent === 'You are signed out.' && document.getElementById('out').hidden")
-    assert ready.step("run", "background.js", "return (await chrome.storage.local.get('onedrive')).onedrive") is None
+    assert ready.step("run", "background.js", "return [(await chrome.storage.local.get('onedrive')).onedrive, await chrome.storage.session.get('login')]") == [False, {}]
 
 
 def test_popup(ready, link, google, drive):

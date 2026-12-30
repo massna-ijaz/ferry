@@ -3,7 +3,7 @@
   "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAx1VALOvpHCm1NlL5J8Nz8c2Z/ZQzZSeqBtmmSc22Ka+DE71PLoJyEl7oTpHGGTBoDfyEyUWGlBZLUkaxt03zV7W5rLA3WD3SeEIBqL/rpHDROFFLZxmmz0VlFguzUJWMhSpV7ZoS1zT9/FBbfcF0PvYL2MWPk4umCgwqRmSZ/68dxo5o1PYCsH/QGMxCTqVPPaJWMOqACWPsxdCRSW7xju6o0JWcDfuIPX4F4eHBr0ruUqVKuW7qTpOxemwdxeZ/AgLzfDjAGfJ3+1JGM90VDIOyvB5zw16Rp1yWh/YkoGseFsrlEov2o7IuBeXULoaOHsmTfDlEATI5FCY3H7YTBQIDAQAB",
   "name": "Ferry: downloads straight to your drive",
   "short_name": "Ferry",
-  "version": "0.2.1",
+  "version": "0.3.0",
   "description": "Asks where each download should go: this computer, Google Drive or OneDrive. For the drives, your internet connection stays free.",
   "author": "Massna Ijaz",
   "homepage_url": "https://massnaijaz.xyz/ferry/",
