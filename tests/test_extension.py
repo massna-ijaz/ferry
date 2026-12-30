@@ -580,7 +580,7 @@ def test_pause_and_resume_parts(chrome, link, site, big):
     site.speed = 20_000_000
     chrome.step("run", "popup.html", "document.querySelector('#files button').click()")
     assert chrome.saved("big.zip") == big
-    ranges = [one.removeprefix("bytes=").split("-") for one in asked(site)[before:]]
+    ranges = [one.removeprefix("bytes=").split("-") for one in asked(site)[before : before + 8]]  # later ones may take over a part of these
     again = sum(int(last) - int(first) + 1 for first, last in ranges)
     assert 0 < again <= len(big) - got  # only what was missing
 
