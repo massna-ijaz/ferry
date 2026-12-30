@@ -240,7 +240,7 @@ def test_onedrive(ready, link, microsoft, google, site):
     ready.step("run", "background.js", "chrome.action.openPopup?.call; await chrome.tabs.create({ url: 'popup.html' })")
     ready.step("wait", "popup.html", "return document.getElementById('to').options.length === 3")
     ready.step("run", "popup.html", f"document.getElementById('url').value = {json.dumps(link.replace('big', 'c'))}; document.getElementById('to').value = 'onedrive'; document.querySelector('.new button').click()")
-    ready.step("wait", "popup.html", "return document.querySelectorAll('.files li').length === 2")
+    ready.step("wait", "popup.html", "return document.querySelectorAll('#files li').length === 2")
     google.tell("/minute")
     assert len(microsoft.files) == 2
 
@@ -260,7 +260,7 @@ def test_onedrive(ready, link, microsoft, google, site):
 
 def test_popup(ready, link, google, drive):
     ready.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
-    ready.step("wait", "popup.html", "return document.querySelector('.files li')?.textContent.startsWith('The files of the last week')")
+    ready.step("wait", "popup.html", "return !document.getElementById('none').hidden")
     send = "document.getElementById('url').value = {}; document.querySelector('.new button').click()"
     ready.step("run", "popup.html", send.format(json.dumps(link.replace("big", "none"))))
     ready.step("wait", "popup.html", "return document.getElementById('say').textContent === 'the site has no file at this link (error 404)'")
@@ -337,6 +337,21 @@ def test_the_switch_behind_the_icon(ready, link, boat):
     ready.step("run", "popup.html", f"document.getElementById('url').value = {json.dumps(link)}; document.getElementById('to').value = 'computer'; document.querySelector('.new button').click()")
     assert ready.saved("big.zip") == DATA
     assert boat.transfers() == []
+
+
+def test_downloads_to_this_computer_are_in_the_list(ready, link, site):
+    site.files["/big.zip"] = big = random.Random(6).randbytes(60_000_000)
+    ready.store(where="computer")
+    ready.step("run", "background.js", "chrome.downloads.onCreated.addListener(({ id }) => chrome.downloads.pause(id)); await chrome.tabs.create({ url: 'popup.html' })")
+    ready.click(link)
+    saved = "return document.getElementById('saved').innerText.replace(/\\s+/g, ' ').trim()"
+    ready.step("wait", "popup.html", saved + ".startsWith('big.zip Paused at ')")
+    assert ready.step("run", "popup.html", saved).endswith("% of 57.2 MB Resume Cancel")
+    ready.step("run", "popup.html", "window.press = document.querySelector('#saved button'); await new Promise((done) => setTimeout(done, 1500))")
+    assert ready.step("run", "popup.html", "return press === document.querySelector('#saved button')")  # a click on it is not lost
+    ready.step("run", "popup.html", "press.click()")
+    assert ready.saved("big.zip") == big
+    ready.step("wait", "popup.html", saved + " === 'big.zip 57.2 MB Show in folder'")
 
 
 def test_where_downloads_go(ready):

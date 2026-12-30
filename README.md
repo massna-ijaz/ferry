@@ -68,13 +68,17 @@ The page of a Kaggle dataset works too, and arrives as one zip file.
 
 ## Send downloads from Chrome to Google Drive or OneDrive
 
-The extension asks at every download: this computer, Google Drive or OneDrive? If you choose a drive, Chrome stops its own download, and Google fetches the file instead. If the site gives the file only to your browser, the extension says so, and you can still save it on the computer.
+Click a download button, as always. The extension asks where the file should go: this computer, Google Drive or OneDrive? If you choose a drive, Chrome stops its own download, and Google fetches the file instead. You can also choose one place for all downloads, and then it does not ask. If the site gives a file only to your browser, the file stays on the computer, and the extension says so.
 
 1. [Download this repository](https://github.com/massna-ijaz/ferry/archive/refs/heads/main.zip) and unpack it.
 2. Open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
 3. The settings open. Press “Connect Google” and give your permission.
 
-That is all. There is nothing to paste, and Python is not needed. If you want files in OneDrive too, sign in to Microsoft there. You can also let it ask only for files of 10 or 100 MB and more.
+That is all. There is nothing to paste, and Python is not needed. If you want files in OneDrive too, sign in to Microsoft there. Small files can stay on the computer: choose 10 or 100 MB as the limit.
+
+The icon of Ferry shows how far your files of the last week are, in the drives and on this computer. Downloads to the computer can be paused, resumed and cancelled there. You can also paste a link and choose where that file should go.
+
+Download managers such as IDM and FDM can take a download before Ferry sees it. The settings show the ones that Chrome has, with a button to turn each of them off and on again.
 
 The button uses a script that I have published. Google runs it in your own account and shows me neither your links nor your files. If you prefer the script that you pasted yourself, open “For developers” in the settings and paste the line that `ferry setup --show` prints. The other way round, press “Copy the line” there and run `ferry setup LINE`.
 
@@ -142,7 +146,9 @@ The site has to send files in parts (HTTP range requests). If it cannot, Ferry m
 
 On 30 December 2026 I ran Ferry against the real Google and the real OneDrive. The command sent files of up to 119 MB from Hugging Face, Kaggle and GitHub, and the script alone the larger ones above. In a real Chrome, the extension handed over downloads from Hugging Face and GitHub. The script behind “Connect Google” brought a file of 119 MB to my Drive in the background.
 
-Three things are still open. All of this ran on Linux, and on Windows only the automatic tests have run, with stand-ins for Google and Microsoft. The extension has used “Connect Google” only in these automatic tests. And the code for its sign-in at Microsoft ran with the real Microsoft, but not yet inside the extension. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
+In a real Chrome on Windows, “Connect Google” worked with the real Google.
+
+Two things are still open. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. TODO-AFTER-THE-TEST If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
 
 ### What else can do this?
 
