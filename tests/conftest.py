@@ -1,6 +1,7 @@
 """A site with files, a Drive that is as strict as the real one, and Ferry.gs running in Node in place of Google."""
 
 import base64
+import gzip
 import hashlib
 import json
 import re
@@ -38,7 +39,9 @@ class Server:
                 self.send_response(status)
                 for name, value in headers:
                     self.send_header(name, value)
-                if not any(name == "Content-Length" for name, _ in headers):
+                if ("Transfer-Encoding", "chunked") in headers:  # then nobody learns the size
+                    answer = b"%x\r\n%s\r\n0\r\n\r\n" % (len(answer), answer)
+                elif not any(name == "Content-Length" for name, _ in headers):
                     self.send_header("Content-Length", str(len(answer)))
                 self.end_headers()
                 self.wfile.write(answer)
@@ -58,6 +61,7 @@ class Site(Server):
         super().__init__()
         self.files, self.moved, self.extra, self.trouble, self.asked, self.pages = {}, {}, {}, [], [], {}
         self.parts, self.etag, self.need, self.seen = True, '"one"', None, []
+        self.packs, self.tells = False, True  # sends whole files packed, and their size
 
     def answer(self, method: str, path: str, headers: Message, body: bytes):
         range_ = headers["Range"]
@@ -76,6 +80,10 @@ class Site(Server):
         data = self.files[path]
         more = [("ETag", self.etag), *self.extra.get(path, [])]
         if not self.parts or not range_:
+            if not self.tells:
+                more.append(("Transfer-Encoding", "chunked"))
+            if self.packs and "gzip" in (headers["Accept-Encoding"] or ""):
+                return 200, [*more, ("Content-Encoding", "gzip")], gzip.compress(data)
             return 200, more, data
         first, last = map(int, re.fullmatch(r"bytes=(\d+)-(\d+)", range_).groups())
         assert last < len(data) or range_ == "bytes=0-0"

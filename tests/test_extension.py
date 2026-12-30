@@ -170,6 +170,31 @@ def test_site_that_gives_google_another_file(ready, link, site, boat):
     assert boat.transfers() == []
 
 
+@pytest.mark.parametrize(("packs", "tells"), [(False, False), (True, True), (True, False)])
+def test_site_that_does_not_tell_the_size(ready, link, site, google, drive, packs, tells):
+    """GitHub sends its zip files like this, and Hugging Face its text files."""
+    site.files["/big.zip"] = text = DATA[:300] * 40000
+    site.packs, site.tells = packs, tells
+    ready.store(smallest=10_000_000)  # it may be larger than this, so Ferry asks
+    ready.click(link)
+    ready.step("wait", "ask.html", "return document.getElementById('file').textContent !== ''")
+    assert ready.step("run", "ask.html", "return document.getElementById('crate').textContent") == "file"
+    ready.choose("google")
+    ready.says("On its way to Google Drive")
+    google.tell("/minute")
+    assert [bytes(file["data"]) for file in drive.files.values() if file["name"] == "big.zip"] == [text]
+
+
+def test_site_that_gives_google_another_file_without_a_size(ready, link, site, boat):
+    site.tells = False
+    ready.click(link)
+    ready.step("wait", "background.js", "return (await chrome.downloads.search({}))[0]?.totalBytes > 0")
+    site.files["/big.zip"] = b"Please sign in first."
+    ready.choose("google")
+    ready.says("the site gives this file only to your browser")
+    assert boat.transfers() == []
+
+
 def test_link_that_only_works_after_the_redirect(ready, link, site, boat):
     """The first address needs a cookie, and the one behind it does not."""
     site.moved["/cookie"] = link

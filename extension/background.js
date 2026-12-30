@@ -6,11 +6,14 @@ const waiting = new Map(); // the downloads that wait for an answer, with the fu
 // A server at Google cannot reach files that exist only in this browser, on this computer or in this network.
 const PRIVATE = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[|[^.]+$)|\.(local|internal|lan|home)$/i;
 
+// Chrome says 0 when the site does not tell the size, or when it packs the file for the way.
+const sizeOf = ({ totalBytes }) => (totalBytes > 0 ? totalBytes : -1);
+
 async function matters(item) {
   if (item.byExtensionId || item.incognito || !/^https?:/.test(item.finalUrl || item.url)) return false;
   if (PRIVATE.test(new URL(item.finalUrl || item.url).hostname)) return false;
-  const { smallest } = await settings(), { google } = await drives();
-  return google && smallest >= 0 && (item.totalBytes < 0 || item.totalBytes >= smallest);
+  const { smallest } = await settings(), { google } = await drives(), size = sizeOf(item);
+  return google && smallest >= 0 && (size < 0 || size >= smallest);
 }
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
@@ -21,7 +24,7 @@ chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
 async function catchDownload(item, suggest) {
   if (!(await matters(item))) return suggest();
   await chrome.downloads.pause(item.id).catch(() => {}); // a small file may be complete already, and then only its place is open
-  const question = { id: item.id, name: item.filename.split(/[\\/]/).pop(), size: item.totalBytes, urls: [...new Set([item.url, item.finalUrl || item.url])] };
+  const question = { id: item.id, name: item.filename.split(/[\\/]/).pop(), size: sizeOf(item), urls: [...new Set([item.url, item.finalUrl || item.url])] };
   waiting.set(item.id, suggest);
   await chrome.storage.session.set({ [`ask:${item.id}`]: question });
   const { left = 0, top = 0, width = 1280 } = await chrome.windows.getLastFocused().catch(() => ({}));
@@ -49,7 +52,8 @@ async function toComputer(id) {
 async function toDrive(id, to) {
   const { [`ask:${id}`]: question } = await chrome.storage.session.get(`ask:${id}`);
   if (!question) throw new Refused('This download has ended already');
-  const job = await hand(to, question);
+  const [now = {}] = await chrome.downloads.search({ id }); // a small file may be complete by now, and then its size is known
+  const job = await hand(to, { ...question, size: Math.max(question.size, sizeOf(now)) });
   await chrome.storage.session.remove(`ask:${id}`);
   await chrome.downloads.cancel(id).catch(() => {});
   await chrome.downloads.removeFile(id).catch(() => {}); // Chrome waits 15 seconds for an answer and then saves a file that is complete already
