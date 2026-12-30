@@ -8,16 +8,11 @@ const sleep = (time) => new Promise((done) => { setTimeout(done, time); });
 
 onmessage = async ({ data: job }) => {
   const folder = await (await navigator.storage.getDirectory()).getDirectoryHandle(job.id, { create: true });
-  const busy = new Set(), seen = [];
+  const busy = new Set();
   let lines = 0, got = 0, renewed = 0, good;
   const sure = new Promise((done) => { good = done; });
 
-  function tell(more) {
-    seen.push([Date.now(), got]);
-    if (seen.length > 6) seen.shift();
-    const [[time, before]] = seen;
-    postMessage({ ...job, got, speed: (1000 * (got - before)) / Math.max(1000, Date.now() - time), ...more });
-  }
+  const tell = (more) => postMessage({ ...job, got, ...more });
 
   // A part that is not complete, or a piece of what nobody has begun. The pieces get smaller, so that all connections end at about the same time.
   function next() {

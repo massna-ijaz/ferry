@@ -56,32 +56,44 @@ function show(transfers = []) {
   none.hidden = !say.hidden || !!files.children.length;
 }
 
-// Large files that come in several parts at once. Their page writes down how far they are.
-const STATES = { running: (far, { speed }) => `${far} to this computer, ${size(Math.round(speed))} a second`, paused: (far) => `Paused at ${far}`, stopped: (far, { error }) => `Stopped at ${far}: ${error}`, complete: () => 'Chrome puts it into your folder' };
-function lookAtParts() {
-  pieces = Object.entries(localStorage).filter(([key]) => key.startsWith('part:')).map(([, text]) => {
-    const job = JSON.parse(text), { id, name, state } = job, part = partOf(job.got, job.size), act = (what) => () => parts({ part: what, id }).then(look);
-    return {
-      id, name, open: true, part, time: job.time, state: STATES[state](`${part}% of ${size(job.size)}`, job),
-      actions: state === 'complete' ? {} : { ...(state === 'running' ? { Pause: act('pause') } : { Resume: act('resume') }), Cancel: act('cancel') },
-    };
+// ---- What comes to this computer
+const counts = new Map(); // how many bytes of each file were there in the last seconds
+
+function speedOf(id, bytes) {
+  const all = [...(counts.get(id) ?? []), [Date.now(), bytes]].slice(-6), [[time, before]] = all, passed = Date.now() - time;
+  counts.set(id, all);
+  return passed > 900 ? `, ${size(Math.round((1000 * (bytes - before)) / passed))} a second` : '';
+}
+
+// One that is not complete. `act` gives the function behind a button.
+function onItsWay({ id, name, time, got, all, state, error }, act) {
+  const far = all > 0 ? `${partOf(got, all)}% of ${size(all)}` : size(got), going = state === 'running';
+  return {
+    id, name, open: true, time, part: partOf(got, all),
+    state: going ? far + speedOf(id, got) : error ? `Stopped at ${far}: ${error}` : `Paused at ${far}`,
+    actions: { [going ? 'Pause' : 'Resume']: act(going ? 'pause' : 'resume', id), Cancel: act('cancel', id) },
+  };
+}
+
+// The page that brings large files in several parts at once writes down how far they are.
+function readPieces() {
+  const act = (part, id) => () => parts({ part, id }).then(look);
+  return Object.entries(localStorage).filter(([key]) => key.startsWith('part:')).map(([, text]) => {
+    const job = JSON.parse(text), row = onItsWay({ ...job, all: job.size }, act);
+    return job.state === 'complete' ? { ...row, state: 'Chrome puts it into your folder', actions: {} } : row;
   });
 }
 
 async function look() {
-  lookAtParts();
+  pieces = readPieces();
   const week = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
   const items = await chrome.downloads.search({ startedAfter: week, orderBy: ['-startTime'], limit: 100 });
   const act = (what, id) => () => chrome.downloads[what](id).catch(() => {}).then(look);
   // A file without a name still waits for the answer where it should go, and one from a blob has just come in parts.
   saved = items.filter(({ url: from, filename, state, exists, canResume }) => filename && (state === 'complete' ? exists : !from.startsWith('blob:') && (state === 'in_progress' || canResume))).map((one) => {
-    const { id, state, paused, bytesReceived, totalBytes } = one, open = state !== 'complete', stopped = paused || state === 'interrupted', part = partOf(bytesReceived, totalBytes);
-    const far = totalBytes > 0 ? `${part}% of ${size(totalBytes)}` : size(bytesReceived);
-    return {
-      id, name: one.filename.split(/[\\/]/).pop(), open, part, time: Date.parse(one.startTime),
-      state: !open ? `${size(bytesReceived)} on this computer` : stopped ? `Paused at ${far}` : `${far} to this computer`,
-      actions: !open ? { 'Show in folder': () => chrome.downloads.show(id) } : { [stopped ? 'Resume' : 'Pause']: act(stopped ? 'resume' : 'pause', id), Cancel: act('cancel', id) },
-    };
+    const { id, state, bytesReceived: got } = one, name = one.filename.split(/[\\/]/).pop(), time = Date.parse(one.startTime);
+    if (state !== 'complete') return onItsWay({ id, name, time, got, all: one.totalBytes, state: state === 'in_progress' && !one.paused ? 'running' : 'paused' }, act);
+    return { id, name, open: false, time, state: `${size(got)} on this computer`, actions: { 'Show in folder': () => chrome.downloads.show(id) } };
   });
   draw();
 }

@@ -516,7 +516,7 @@ def test_pause_and_resume_parts(chrome, link, site, big):
     site.speed = 1_000_000
     chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
     chrome.click(link)
-    chrome.step("wait", "popup.html", f"return / to this computer, [\\d.]+ MB a second Pause Cancel$/.test({ROW})")
+    chrome.step("wait", "popup.html", f"return /^big.zip \\d+% of 38.1 MB, [\\d.]+ MB a second Pause Cancel$/.test({ROW})")
     chrome.step("run", "popup.html", "document.querySelector('#files button').click()")
     chrome.step("wait", "popup.html", f"return /^big.zip Paused at \\d+% of 38.1 MB Resume Cancel$/.test({ROW})")
     before = len(asked(site))
