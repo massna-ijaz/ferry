@@ -148,9 +148,9 @@ The site has to send files in parts (HTTP range requests). If it cannot, Ferry m
 
 On 30 December 2026 I ran Ferry against the real Google and the real OneDrive. The command sent files of up to 119 MB from Hugging Face, Kaggle and GitHub, and the script alone the larger ones above. In a real Chrome on Linux, the extension handed over downloads from Hugging Face and GitHub.
 
-In my own Chrome on Windows, I connected the extension with “Connect Google” and signed in to Microsoft there. Then I downloaded [a file of 119 MB](https://huggingface.co/openai-community/gpt2/blob/main/64-8bits.tflite) twice. The first one was in my Google Drive after 43 seconds, with the SHA-256 that Hugging Face gives. The second one was in my OneDrive after 55 seconds, in its full size. It also came to this computer in eight parts.
+In my own Chrome on Windows, I connected the extension with “Connect Google” and signed in to Microsoft there. Then I downloaded [a file of 119 MB](https://huggingface.co/openai-community/gpt2/blob/main/64-8bits.tflite) twice. The first one was in my Google Drive after 43 seconds, with the SHA-256 that Hugging Face gives. The second one was in my OneDrive after 55 seconds, in its full size.
 
-Two things are still open. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. And so far only I have used “Connect Google”, with the account that owns the script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
+Three things are still open. The faster downloads to this computer have run only on Linux, with test sites and a file from PyPI. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. And so far only I have used “Connect Google”, with the account that owns the script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
 
 ### What else can do this?
 
