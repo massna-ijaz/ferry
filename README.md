@@ -78,7 +78,7 @@ That is all. There is nothing to paste, and Python is not needed. If you want fi
 
 The icon of Ferry shows your newest two files, and “View all downloads” those of the last week, in the drives and on this computer. Downloads to the computer can be paused, resumed and cancelled there. You can also paste a link and choose where that file should go.
 
-Files for the computer come through Chrome, as always. If you turn on “Faster downloads to this computer” in the settings, Ferry fetches files of 10 MB and more in eight parts at once, as download managers do. That helps where a site limits the speed of each connection: from a test site that gives each one 2 MB a second, a file of 40 MB came in 2.9 seconds instead of 20. It cannot make your internet connection itself faster. Chrome then says that Ferry can read and change your data on all websites, because it has no smaller permission for this. If a site does not send parts, or if the computer has too little space for them, Chrome downloads the file alone. It also keeps programs such as .exe files, which it checks.
+Files for the computer come through Chrome, as always. If you turn on “Faster downloads to this computer” in the settings, Ferry fetches files of 10 MB and more in eight parts at once, as download managers do. That helps where a site limits the speed of each connection: from a test site that gives each one 2 MB a second, a file of 40 MB came in 2.9 seconds instead of 20. It cannot make your internet connection itself faster. The bar shows each part. Chrome then says that Ferry can read and change your data on all websites, because it has no smaller permission for this. If a site does not send parts, or if the computer has too little space for them, Chrome downloads the file alone. It also keeps programs such as .exe files, which it checks.
 
 Download managers such as IDM and FDM can take a download before Ferry sees it. The settings show the ones that Chrome has, with a button to turn each of them off and on again.
 
@@ -148,9 +148,9 @@ The site has to send files in parts (HTTP range requests). If it cannot, Ferry m
 
 On 30 December 2026 I ran Ferry against the real Google and the real OneDrive. The command sent files of up to 119 MB from Hugging Face, Kaggle and GitHub, and the script alone the larger ones above. In a real Chrome on Linux, the extension handed over downloads from Hugging Face and GitHub.
 
-In my own Chrome on Windows, I connected the extension with “Connect Google” and signed in to Microsoft there. Then I downloaded [a file of 119 MB](https://huggingface.co/openai-community/gpt2/blob/main/64-8bits.tflite) twice. The first one was in my Google Drive after 43 seconds, with the SHA-256 that Hugging Face gives. The second one was in my OneDrive after 55 seconds, in its full size.
+In my own Chrome on Windows, I connected the extension with “Connect Google” and signed in to Microsoft there. Then I downloaded [a file of 119 MB](https://huggingface.co/openai-community/gpt2/blob/main/64-8bits.tflite) twice. The first one was in my Google Drive after 43 seconds, with the SHA-256 that Hugging Face gives. The second one was in my OneDrive after 55 seconds, in its full size. It also came to this computer in eight parts.
 
-One thing is still open: the command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
+Two things are still open. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. And so far only I have used “Connect Google”, with the account that owns the script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
 
 ### What else can do this?
 
