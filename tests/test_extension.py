@@ -346,6 +346,7 @@ def test_the_switch_behind_the_icon(ready, link, boat):
 
 
 def test_list_with_everything(ready, link, site):
+    site.speed = 20_000_000  # so that the large one can still be paused
     site.files.update({"/big.zip": random.Random(6).randbytes(60_000_000), "/c.zip": DATA, "/d.zip": DATA})
     ready.store(where="computer")
     ready.step("run", "background.js", "chrome.downloads.onCreated.addListener(({ id, url }) => { if (url.endsWith('big.zip')) chrome.downloads.pause(id) }); await chrome.tabs.create({ url: 'popup.html' })")
