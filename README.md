@@ -76,7 +76,9 @@ Click a download button, as always. The extension asks where the file should go:
 
 That is all. There is nothing to paste, and Python is not needed. If you want files in OneDrive too, sign in to Microsoft there. Small files can stay on the computer: choose 10 or 100 MB as the limit.
 
-The icon of Ferry shows how far your files of the last week are, in the drives and on this computer. Downloads to the computer can be paused, resumed and cancelled there. You can also paste a link and choose where that file should go.
+The icon of Ferry shows your newest two files, and “View all downloads” those of the last week, in the drives and on this computer. Downloads to the computer can be paused, resumed and cancelled there. You can also paste a link and choose where that file should go.
+
+Files for the computer come through Chrome, as always. If you turn on “Faster downloads to this computer” in the settings, Ferry fetches files of 10 MB and more in eight parts at once, as download managers do. That helps where a site limits the speed of each connection: from a test site that gives each one 2 MB a second, a file of 40 MB came in 2.9 seconds instead of 20. It cannot make your internet connection itself faster. Chrome then says that Ferry can read and change your data on all websites, because it has no smaller permission for this. If a site does not send parts, or if the computer has too little space for them, Chrome downloads the file alone. It also keeps programs such as .exe files, which it checks.
 
 Download managers such as IDM and FDM can take a download before Ferry sees it. The settings show the ones that Chrome has, with a button to turn each of them off and on again.
 
