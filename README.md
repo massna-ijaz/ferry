@@ -34,7 +34,7 @@ The command shows five steps: paste the script into a new Apps Script project, d
 ferry send https://example.com/large.zip
 ```
 
-The file goes to the folder "Ferry" in your Drive. If something stops it, run the same command again: it goes on from the last part that Drive has. If the file is already there, nothing is sent twice. Put a link with `&` in it in quotes, or your terminal cuts it off there.
+The file goes to the folder "Ferry" in your Drive. If something stops it, run the same command again: it goes on from the last part that Drive has. If the file is already there, nothing is sent twice. Put quotes around a link with `&` in it, because `&` has a meaning of its own in a terminal.
 
 To close your laptop while Google works, let it run in the background and look later:
 
