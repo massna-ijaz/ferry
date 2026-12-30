@@ -1,0 +1,50 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "massnaijaz-ferry"
+dynamic = ["version"]
+description = "Save files from a URL straight to Google Drive in Python, without downloading them: large files, Hugging Face models and datasets, resumable, with checksums. By Massna Ijaz."
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{ name = "Massna Ijaz" }]
+keywords = ["google-drive", "url-to-google-drive", "save-to-google-drive", "remote-upload", "large-files", "resumable-upload", "google-apps-script", "hugging-face", "kaggle", "chrome-extension", "cli"]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Operating System :: OS Independent",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3 :: Only",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Internet :: WWW/HTTP",
+    "Topic :: Utilities",
+    "Typing :: Typed",
+]
+
+[project.urls]
+Homepage = "https://massnaijaz.xyz/ferry/"
+Repository = "https://github.com/massna-ijaz/ferry"
+Documentation = "https://github.com/massna-ijaz/ferry#readme"
+Issues = "https://github.com/massna-ijaz/ferry/issues"
+"Massna Ijaz" = "https://massnaijaz.xyz"
+
+[project.scripts]
+ferry = "ferry.cli:main"
+
+[tool.hatch.version]
+path = "src/ferry/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/ferry"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
