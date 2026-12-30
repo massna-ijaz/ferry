@@ -1,0 +1,249 @@
+"""The Chrome extension in a real Chrome: a link is clicked, the window asks, and the file goes where somebody wants it."""
+
+import hashlib
+import json
+import os
+import random
+import shutil
+import subprocess
+from pathlib import Path
+
+import pytest
+from conftest import KEY
+
+DATA = random.Random(5).randbytes(1_500_000)
+SHA = hashlib.sha256(DATA).hexdigest()
+HERE = Path(__file__).parent
+EXTENSION = HERE.parent / "extension"
+
+
+def test_carries_the_same_script():
+    for name in ("Ferry.gs", "appsscript.json"):
+        assert (EXTENSION / name).read_bytes() == (HERE.parent / "src" / "ferry" / name).read_bytes(), f"copy {name} to the extension"
+
+
+class Chrome:
+    def __init__(self, program: str, origin: str):
+        self.process = subprocess.Popen(
+            ["node", HERE / "extension.mjs", program, EXTENSION, origin], stdin=subprocess.PIPE, stdout=subprocess.PIPE, text=True, encoding="utf-8"
+        )
+        assert self.process.stdout.readline() == "ready\n"
+        self.folder = Path(self.step("downloads"))
+
+    def step(self, step: str, part: str = "", code: str = "", **more):
+        self.process.stdin.write(json.dumps({"step": step, "part": part, "code": code, **more}) + "\n")
+        self.process.stdin.flush()
+        answer = json.loads(self.process.stdout.readline())
+        assert "error" not in answer, answer["error"]
+        return answer["value"]
+
+    def store(self, **values):
+        self.step("run", "background.js", f"await chrome.storage.local.set({json.dumps(values)})")
+
+    def click(self, link: str):
+        """Clicks a link on a page of the site."""
+        page = link.rpartition("/")[0] + "/page"
+        self.step("open", url=page)
+        self.step("wait", page, "return document.readyState === 'complete'")
+        self.step("run", page, f"const a = document.createElement('a'); a.href = {json.dumps(link)}; document.body.append(a); a.click()")
+
+    def choose(self, to: str):
+        self.step("wait", "ask.html", f"const b = document.querySelector('[data-to={to}]'); return b && !b.disabled")
+        self.step("run", "ask.html", f"setTimeout(() => document.querySelector('[data-to={to}]').click())")
+
+    def says(self, text: str):
+        self.step("wait", "ask.html", f"return document.getElementById('say').textContent.includes({json.dumps(text)})")
+
+    def items(self) -> list:
+        return self.step("run", "background.js", "return (await chrome.downloads.search({})).map(({ state, filename, paused }) => ({ state, filename, paused }))")
+
+    def saved(self, name: str) -> bytes:
+        self.step("wait", "background.js", "return (await chrome.downloads.search({ state: 'complete' })).length > 0")
+        return (self.folder / name).read_bytes()
+
+
+@pytest.fixture
+def chrome(site):
+    program = os.environ.get("FERRY_CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
+    version = subprocess.run([program, "--version"], capture_output=True, text=True).stdout if program else ""
+    if not shutil.which("node") or not ("for Testing" in version or "Chromium" in version):
+        pytest.skip("this test needs Node.js and Chrome for Testing, because the usual Chrome loads no extension from a script")
+    chrome = Chrome(program, f"http://files.example:{site.port}")
+    yield chrome
+    chrome.process.stdin.close()
+    chrome.process.wait(10)
+
+
+@pytest.fixture
+def link(site):
+    site.pages["/page"] = [("Content-Type", "text/html")], b"<!doctype html><title>Files</title><body>"
+    site.files["/big.zip"] = DATA
+    site.extra["/big.zip"] = [("Content-Type", "application/zip"), ("Content-Disposition", 'attachment; filename="big.zip"')]
+    return f"http://files.example:{site.port}/big.zip"
+
+
+@pytest.fixture
+def ready(chrome, boat):
+    chrome.store(url=boat._url, key=KEY)
+    return chrome
+
+
+def test_does_not_ask_before_it_is_connected(chrome, link):
+    chrome.click(link)
+    assert chrome.saved("big.zip") == DATA
+
+
+def test_google_drive(ready, link, google, drive, boat):
+    ready.click(link)
+    ready.step("wait", "ask.html", "return document.getElementById('file').textContent === 'big.zip from files.example'")
+    assert ready.step("run", "ask.html", "return [...document.querySelectorAll('b')].map((one) => one.textContent)") == ["This computer", "Google Drive"]
+    assert ready.step("run", "ask.html", "return document.getElementById('crate').textContent") == "1.43 MB"
+    assert ready.items()[0]["paused"]
+    ready.choose("google")
+    ready.says("On its way to Google Drive")
+    assert ready.items() == [] and ready.step("files") == []
+    assert ready.step("run", "background.js", "return chrome.action.getBadgeText({})") == "1"
+    google.tell("/minute")
+    (one,) = boat.transfers()
+    assert (one.name, one.done, one.to) == ("big.zip", True, "google")
+    assert hashlib.sha256(next(file["data"] for file in drive.files.values() if file["name"] == "big.zip")).hexdigest() == SHA
+    ready.step("run", "background.js", "chrome.alarms.create('look', { when: Date.now() })")
+    ready.step("wait", "background.js", "return Object.keys(await chrome.notifications.getAll()).length === 1", time=40000)
+    assert ready.step("run", "background.js", "return chrome.action.getBadgeText({})") == ""
+
+
+def test_this_computer(ready, link, drive):
+    ready.click(link)
+    ready.choose("computer")
+    ready.step("gone", "ask.html")
+    assert ready.saved("big.zip") == DATA
+    assert drive.files == {}
+
+
+def test_closed_window_means_this_computer(ready, link):
+    ready.click(link)
+    ready.step("wait", "ask.html", "return document.getElementById('file').textContent !== ''")
+    ready.step("run", "ask.html", "setTimeout(close)")
+    assert ready.saved("big.zip") == DATA
+
+
+def test_answer_after_a_minute(ready, link, site, boat):
+    """Chrome waits only 15 seconds for an extension. Then it saves a small file that is there already, and a large one stays paused."""
+    site.files["/large.zip"] = large = DATA * 200
+    ready.click(link)
+    ready.step("wait", "background.js", "return (await chrome.downloads.search({ state: 'complete' })).length === 1", time=25000)
+    ready.choose("google")
+    ready.says("On its way to Google Drive")
+    assert ready.items() == [] and ready.step("files") == []
+    ready.step("gone", "ask.html")
+
+    for to in ("google", "computer"):
+        ready.click(link.replace("big", "large"))
+        ready.step("wait", "ask.html", "return document.getElementById('file').textContent !== ''")
+        ready.step("run", "background.js", "await new Promise((done) => setTimeout(done, 17000))")
+        assert [(item["state"], item["paused"]) for item in ready.items()] == [("in_progress", True)]
+        ready.choose(to)
+        ready.step("gone", "ask.html")
+        assert [one.name for one in boat.transfers()] == ["large.zip", "big.zip"]
+    assert ready.saved("large.zip") == large and ready.step("files") == ["large.zip"]
+
+
+def test_file_that_needs_a_login(ready, link, site, boat):
+    ready.click(link)
+    ready.step("wait", "ask.html", "return document.getElementById('file').textContent !== ''")
+    site.need = "a login"  # the browser has its answer already, but Google gets none
+    ready.choose("google")
+    ready.says("This did not work: the site refuses the link (error 401)")
+    ready.choose("computer")
+    assert ready.saved("big.zip") == DATA
+    assert boat.transfers() == []
+
+
+def test_site_that_gives_google_another_file(ready, link, site, boat):
+    ready.click(link)
+    ready.step("wait", "ask.html", "return document.getElementById('file').textContent !== ''")
+    site.files["/big.zip"] = b"Please sign in first."
+    ready.choose("google")
+    ready.says("the site gives this file only to your browser")
+    ready.choose("computer")
+    assert ready.saved("big.zip") == DATA
+    assert boat.transfers() == []
+
+
+def test_link_that_only_works_after_the_redirect(ready, link, site, boat):
+    """The first address needs a cookie, and the one behind it does not."""
+    site.moved["/cookie"] = link
+    ready.click(link.replace("big.zip", "cookie"))
+    ready.step("wait", "ask.html", "return document.getElementById('file').textContent !== ''")
+    del site.moved["/cookie"]
+    ready.choose("google")
+    ready.says("On its way to Google Drive")
+    assert boat.transfers()[0].url == link
+
+
+def test_onedrive(ready, link, microsoft, google, site):
+    ready.store(microsoft={"app": "the-app", "login": microsoft.at + "/login/", "drive": microsoft.at + "/drive/"})
+    ready.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    ready.step("wait", "setup.html", "return document.getElementById('google').hidden === false")
+    ready.step("run", "setup.html", "document.getElementById('microsoft').click()")
+    ready.step("wait", "setup.html", "return document.getElementById('told').textContent === 'You are signed in.'")
+    ready.click(link)
+    ready.choose("onedrive")
+    ready.says("On its way to OneDrive")
+    google.tell("/minute")
+    assert [(file["path"], file["sha256"]) for file in microsoft.files.values()] == [("big.zip", SHA)]
+    assert "access-" not in google.tell("/store")
+
+    # The login has ended, but Microsoft still knows the browser.
+    login = ready.step("run", "background.js", "return (await chrome.storage.local.get('onedrive')).onedrive")
+    ready.store(onedrive={**login, "until": 0, "refresh": "old"})
+    site.files["/c.zip"] = DATA
+    ready.step("run", "background.js", "chrome.action.openPopup?.call; await chrome.tabs.create({ url: 'popup.html' })")
+    ready.step("wait", "popup.html", "return document.getElementById('to').options.length === 2")
+    ready.step("run", "popup.html", f"document.getElementById('url').value = {json.dumps(link.replace('big', 'c'))}; document.getElementById('to').value = 'onedrive'; document.querySelector('.new button').click()")
+    ready.step("wait", "popup.html", "return document.querySelectorAll('.files li').length === 2")
+    google.tell("/minute")
+    assert len(microsoft.files) == 2
+
+
+def test_popup(ready, link, google, drive):
+    ready.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
+    ready.step("wait", "popup.html", "return document.querySelector('.files li')?.textContent.startsWith('The files of the last week')")
+    send = "document.getElementById('url').value = {}; document.querySelector('.new button').click()"
+    ready.step("run", "popup.html", send.format(json.dumps(link.replace("big", "none"))))
+    ready.step("wait", "popup.html", "return document.getElementById('say').textContent === 'the site has no file at this link (error 404)'")
+    ready.step("run", "popup.html", send.format(json.dumps(link)))
+    ready.step("wait", "popup.html", "return document.querySelector('.state span')?.textContent === '0% of 1.43 MB to Google Drive'")
+    ready.step("run", "popup.html", "document.querySelector('.state button').click()")
+    ready.step("wait", "popup.html", "return !document.querySelector('.state')")
+    ready.step("run", "popup.html", send.format(json.dumps(link)))
+    ready.step("wait", "popup.html", "return document.querySelector('.state')")
+    drive.trouble = [(200, [("X-Emulate-Throw", "UrlFetch failed because too much upload bandwidth was used")], b"")]
+    google.tell("/minute")
+    ready.step("wait", "popup.html", "return document.querySelector('.state span').textContent.endsWith('to Google Drive. Google allows no more speed right now')", time=15000)
+    google.tell("/minute")
+    ready.step("wait", "popup.html", "return document.querySelector('.state a')?.href.startsWith('https://drive.google.com/')")
+
+
+@pytest.mark.parametrize("change", [{"smallest": 10_000_000}, {"smallest": -1}])
+def test_when_it_does_not_ask(ready, link, change):
+    ready.store(**change)
+    ready.click(link)
+    assert ready.saved("big.zip") == DATA
+
+
+def test_does_not_ask_for_files_of_this_network(ready, link):
+    ready.click(link.replace("files.example", "127.0.0.1"))
+    assert ready.saved("big.zip") == DATA
+
+
+def test_connecting(chrome, google):
+    chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    chrome.step("wait", "setup.html", "return document.getElementById('other').hidden")
+    code = "document.getElementById('url').value = 'https://example.com/'; document.querySelector('#connect button').click()"
+    chrome.step("wait", "setup.html", f"const said = document.getElementById('said'); if (!said.textContent) {{ {code} }} return said.textContent.startsWith('This is not')")
+    # The real address is checked in the tests of the Python side. Here the script is a stand-in, so its address has to be let in.
+    code = f"const {{ ask }} = await import('./ferry.js'); return ask('hello', {{}}, {{ url: '{google.at}/exec', key: 'new' }})"
+    assert chrome.step("run", "setup.html", code) == {"version": 1}
+    code = f"const {{ ask }} = await import('./ferry.js'); return ask('list', {{}}, {{ url: '{google.at}/exec', key: 'other' }}).catch((error) => error.kind)"
+    assert chrome.step("run", "setup.html", code) == "key"
