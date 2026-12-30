@@ -65,7 +65,7 @@ const sessions = new Map();
 // Finds a page or worker by a part of its address and runs code in it.
 async function run(part, code, time) {
   if (part === 'background.js') part = `${id}/background.js`; // Chrome has some of its own with the same name
-  const { targetId } = await until(() => [...targets.values()].find(({ url, type }) => url.includes(part) && (type === 'page' || type === 'service_worker')), part, time);
+  const { targetId } = await until(() => [...targets.values()].find(({ url, type }) => url.includes(part) && ['page', 'service_worker', 'background_page'].includes(type)), part, time);
   if (!sessions.has(targetId)) sessions.set(targetId, (await call('Target.attachToTarget', { targetId, flatten: true })).sessionId);
   const { result, exceptionDetails } = await call('Runtime.evaluate', { expression: `(async () => { ${code} })()`, awaitPromise: true, returnByValue: true, userGesture: true }, sessions.get(targetId));
   if (exceptionDetails) throw new Error(exceptionDetails.exception?.description ?? exceptionDetails.text);

@@ -8,7 +8,7 @@
   "author": "Massna Ijaz",
   "homepage_url": "https://massnaijaz.xyz/ferry/",
   "minimum_chrome_version": "120",
-  "permissions": ["alarms", "downloads", "identity", "notifications", "offscreen", "storage"],
+  "permissions": ["alarms", "downloads", "identity", "notifications", "offscreen", "storage", "unlimitedStorage"],
   "optional_permissions": ["management"],
   "host_permissions": ["https://script.google.com/*", "https://script.googleusercontent.com/*"],
   "optional_host_permissions": ["*://*/*"],

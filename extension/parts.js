@@ -65,6 +65,9 @@ function rest() {
 const actions = {
   look: rest,
   async begin(file) {
+    // The parts and the joined file need room at the same time. With the permission “unlimitedStorage”, Chrome says how much there is.
+    const { quota, usage } = await navigator.storage.estimate(), need = jobs().reduce((sum, { size, got }) => sum + 2 * size - got, 2 * file.size);
+    if (quota - usage < need + 512 * 1024 ** 2) return null;
     const id = crypto.randomUUID();
     const clock = new Promise((done) => { setTimeout(done, 8000); }); // Chrome waits 15 seconds for an answer
     const state = await Promise.race([run({ id, ...file, time: Date.now(), next: 0, parts: [], got: 0 }), clock]);

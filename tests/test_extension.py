@@ -476,6 +476,7 @@ def test_connecting_a_script_of_your_own(chrome, google):
 # ---- Large files for this computer, in several parts at once
 in_parts = pytest.mark.parametrize("chrome", [("everywhere",)], indirect=True, ids=["in parts"])
 ROW = "document.querySelector('#files li')?.innerText.replace(/\\s+/g, ' ')"
+ALONE = "return !(await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length"  # the page that does the work has closed
 LEFT = "const all = []; for await (const name of (await navigator.storage.getDirectory()).keys()) all.push(name); return [...all, ...Object.keys(localStorage)]"
 
 
@@ -496,7 +497,7 @@ def test_large_file_in_parts(chrome, link, site, big):
     chrome.click(link)
     assert chrome.saved("big.zip") == big and chrome.step("files") == ["big.zip"]
     assert len(set(asked(site))) == len(asked(site)) > 20
-    chrome.step("wait", "background.js", "return !(await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length")
+    chrome.step("wait", "background.js", ALONE)
     assert chrome.step("run", "setup.html", LEFT) == []
 
 
@@ -580,3 +581,13 @@ def test_chrome_alone_where_parts_do_not_fit(chrome, link, site, big):
         chrome.step("wait", "background.js", f"return (await chrome.downloads.search({{ state: 'complete' }})).length === {done}")
         assert (chrome.folder / name).read_bytes() == site.files["/" + name]
     assert [range_ for path, range_ in site.asked if range_] == ["bytes=0-2499999"]  # one question to the site of the large file
+
+
+@in_parts
+def test_chrome_alone_if_there_is_little_space(chrome, link, site, big):
+    site.speed = 20_000_000
+    chrome.step("wait", "background.js", ALONE)
+    chrome.step("run", "background.js", "await chrome.offscreen.createDocument({ url: 'parts.html', reasons: ['BLOBS'], justification: 'a test' })")
+    chrome.step("run", "parts.html", "navigator.storage.estimate = async () => ({ quota: 600_000_000, usage: 0 })")  # 80 MB for the file, and 512 MB to spare
+    chrome.click(link)
+    assert chrome.saved("big.zip") == big and asked(site) == []
