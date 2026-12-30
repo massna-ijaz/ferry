@@ -238,7 +238,7 @@ def test_onedrive(ready, link, microsoft, google, site):
     ready.step("run", "background.js", "const { login } = await chrome.storage.session.get('login'); await chrome.storage.session.set({ login: { ...login, until: 0, refresh: 'old' } })")
     site.files["/c.zip"] = DATA
     ready.step("run", "background.js", "chrome.action.openPopup?.call; await chrome.tabs.create({ url: 'popup.html' })")
-    ready.step("wait", "popup.html", "return document.getElementById('to').options.length === 2")
+    ready.step("wait", "popup.html", "return document.getElementById('to').options.length === 3")
     ready.step("run", "popup.html", f"document.getElementById('url').value = {json.dumps(link.replace('big', 'c'))}; document.getElementById('to').value = 'onedrive'; document.querySelector('.new button').click()")
     ready.step("wait", "popup.html", "return document.querySelectorAll('.files li').length === 2")
     google.tell("/minute")
@@ -277,11 +277,87 @@ def test_popup(ready, link, google, drive):
     ready.step("wait", "popup.html", "return document.querySelector('.state a')?.href.startsWith('https://drive.google.com/')")
 
 
-@pytest.mark.parametrize("change", [{"smallest": 10_000_000}, {"smallest": -1}])
+@pytest.mark.parametrize("change", [{"smallest": 10_000_000}, {"where": "computer"}])
 def test_when_it_does_not_ask(ready, link, change):
     ready.store(**change)
     ready.click(link)
     assert ready.saved("big.zip") == DATA
+
+
+TOLD = "return Object.keys(await chrome.notifications.getAll()).length"
+
+
+def test_without_a_question(ready, link, google, drive, site):
+    ready.store(where="google")
+    ready.click(link)
+    ready.step("wait", "background.js", "return await chrome.action.getBadgeText({}) === '1'")
+    assert ready.items() == [] and ready.step("files") == [] and ready.step("run", "background.js", TOLD) == 1
+    google.tell("/minute")
+    assert [hashlib.sha256(file["data"]).hexdigest() for file in drive.files.values() if file["name"] == "big.zip"] == [SHA]
+    ready.click(link)  # it is there already
+    ready.step("wait", "background.js", "return Object.keys(await chrome.notifications.getAll()).some((id) => id.startsWith('https://drive.google.com/'))")
+    assert ready.items() == [] and len([file for file in drive.files.values() if file["name"] == "big.zip"]) == 1
+
+
+@pytest.mark.parametrize(
+    ("tells", "others"),
+    [
+        (True, (401, [], b"")),
+        (True, (200, [("Content-Type", "application/zip")], b"Please sign in first.")),
+        (False, (200, [("Content-Type", "application/json")], b'{"error": "Please sign in first."}')),
+    ],
+)
+def test_without_a_question_but_only_for_the_browser(ready, link, boat, site, tells, others):
+    site.tells, site.others = tells, others
+    ready.store(where="google")
+    ready.click(link)
+    assert ready.saved("big.zip") == DATA
+    ready.step("wait", "background.js", TOLD + " === 1")
+    assert boat.transfers() == []
+
+
+def test_the_answer_for_all_downloads(ready, link, site, boat):
+    site.files["/c.zip"] = DATA
+    ready.click(link)
+    ready.step("wait", "ask.html", "const b = document.querySelector('[data-to=google]'); return b && !b.disabled")
+    ready.step("run", "ask.html", "document.getElementById('always').click(); setTimeout(() => dispatchEvent(new KeyboardEvent('keydown', { key: '2' })))")
+    ready.says("The next downloads go there too")
+    ready.step("gone", "ask.html")
+    ready.click(link.replace("big.zip", "c.zip"))
+    ready.step("wait", "background.js", "return await chrome.action.getBadgeText({}) === '2'")
+    assert sorted(one.name for one in boat.transfers()) == ["big.zip", "c.zip"]
+
+
+def test_the_switch_behind_the_icon(ready, link, boat):
+    ready.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
+    assert ready.step("wait", "popup.html", "return !document.getElementById('rule').hidden && [...document.getElementById('where').options].map((one) => one.textContent)") == ["Ask me every time", "Google Drive", "This computer"]
+    ready.step("run", "popup.html", "const where = document.getElementById('where'); where.value = 'google'; where.dispatchEvent(new Event('change'))")
+    ready.step("wait", "background.js", "return (await chrome.storage.local.get('where')).where === 'google'")
+    # A link for this computer goes there, whatever the rule says.
+    ready.step("run", "popup.html", f"document.getElementById('url').value = {json.dumps(link)}; document.getElementById('to').value = 'computer'; document.querySelector('.new button').click()")
+    assert ready.saved("big.zip") == DATA
+    assert boat.transfers() == []
+
+
+def test_where_downloads_go(ready):
+    ready.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    places = "return [...document.querySelectorAll('#places input')].map((one) => [one.value, one.checked, one.disabled])"
+    ready.step("wait", "setup.html", "return !document.getElementById('google').hidden")
+    assert ready.step("run", "setup.html", places) == [["ask", True, False], ["google", False, False], ["onedrive", False, True], ["computer", False, False]]
+    ready.step("run", "setup.html", "document.querySelector('[value=computer]').click()")
+    ready.step("wait", "setup.html", "return document.getElementById('sizes').hidden")
+    assert ready.step("run", "background.js", "return (await chrome.storage.local.get('where')).where") == "computer"
+
+
+def test_other_download_managers(ready):
+    ready.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    ready.step("wait", "setup.html", "return document.getElementById('managers').innerText.replace(/\\s+/g, ' ').trim() === 'Free Download Manager Turn off'")
+    ready.step("run", "setup.html", "document.querySelector('#managers button').click()")
+    ready.step("wait", "setup.html", "return document.getElementById('found').textContent === 'No other extension takes your downloads now.'")
+    code = "return (await chrome.management.getAll()).filter(({ name }) => name === 'Free Download Manager').map(({ enabled }) => enabled)"
+    assert ready.step("run", "background.js", code) == [False]
+    ready.step("run", "setup.html", "document.querySelector('#managers button').click()")
+    ready.step("wait", "background.js", code + "[0]")
 
 
 def test_does_not_ask_for_files_of_this_network(ready, link):

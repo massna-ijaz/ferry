@@ -1,6 +1,6 @@
-import { NAMES, drives, size } from './ferry.js';
+import { NAMES, change, drives, size } from './ferry.js';
 
-const id = Number(location.hash.slice(1)), say = document.getElementById('say'), buttons = [...document.querySelectorAll('[data-to]')];
+const id = Number(location.hash.slice(1)), say = document.getElementById('say'), always = document.getElementById('always'), buttons = [...document.querySelectorAll('[data-to]')];
 const { [`ask:${id}`]: question } = await chrome.storage.session.get(`ask:${id}`), ready = { computer: true, ...(await drives()) };
 
 function tell(text, bad = false) {
@@ -25,6 +25,7 @@ for (const button of buttons) {
 async function choose(to) {
   if (!ready[to]) return chrome.runtime.openOptionsPage();
   buttons.forEach((button) => { button.disabled = true; });
+  if (always.checked) await change({ where: to });
   if (to === 'computer') {
     await chrome.runtime.sendMessage({ do: 'computer', id });
     return close();
@@ -39,12 +40,12 @@ async function choose(to) {
     return buttons[0].focus();
   }
   document.body.dataset.state = 'there';
-  tell(value.done ? `It is in ${NAMES[to]} already.` : `On its way to ${NAMES[to]}. You can close this window, and even turn the computer off.`);
+  tell(value.done ? `It is in ${NAMES[to]} already.` : `On its way to ${NAMES[to]}. You can close this window, and even turn the computer off.${always.checked ? ' The next downloads go there too. To change that, click the icon of Ferry.' : ''}`);
   setTimeout(close, 5000);
 }
 
 addEventListener('keydown', ({ key }) => {
   if (key === 'Escape') close();
-  if (!document.activeElement.matches('input')) buttons[Number(key) - 1]?.click();
+  buttons[Number(key) - 1]?.click();
 });
 setInterval(() => chrome.runtime.sendMessage({ do: 'alive' }), 20000); // Chrome stops the background script after 30 quiet seconds

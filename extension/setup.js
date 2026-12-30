@@ -4,7 +4,7 @@ const WORKS = 'It works. Start a download, and Ferry asks where it should go.';
 const at = (id) => document.getElementById(id);
 
 async function show() {
-  const ready = await drives(), { url, shared, account, onedrive } = await settings();
+  const ready = await drives(), { url, shared, account, onedrive, where, smallest } = await settings();
   at('google').hidden = !ready.google;
   at('hint').hidden = url === shared;
   at('allow').textContent = url === shared ? 'Connect again' : 'Connect Google';
@@ -20,6 +20,12 @@ async function show() {
   at('microsoft').className = ready.onedrive ? 'plain' : 'main';
   at('out').hidden = !onedrive;
   at('share').hidden = !url || url === shared;
+  for (const place of at('places').querySelectorAll('input')) {
+    place.checked = place.value === where;
+    place.disabled = !(place.value === 'onedrive' ? ready.onedrive : ready.google);
+  }
+  at('sizes').hidden = where === 'computer';
+  at('smallest').value = smallest;
 }
 
 async function run(button, say, work, done) {
@@ -59,7 +65,31 @@ at('allow').addEventListener('click', () => run(at('allow'), at('said'), connect
 at('leave').addEventListener('click', () => run(at('leave'), at('said'), leaveGoogle, 'Ferry is disconnected. Your files stay in your Drive.'));
 at('microsoft').addEventListener('click', () => run(at('microsoft'), at('told'), () => signIn(), 'You are signed in.'));
 at('out').addEventListener('click', () => run(at('out'), at('told'), signOut, 'You are signed out.'));
-at('smallest').value = (await settings()).smallest;
+at('places').addEventListener('change', ({ target }) => change({ where: target.value }));
 at('smallest').addEventListener('change', () => change({ smallest: Number(at('smallest').value) }));
+
+// ---- Other extensions that take downloads. Chrome shows Ferry the list only after you have allowed it.
+const LIST = { permissions: ['management'] };
+
+async function showManagers() {
+  if (!(await chrome.permissions.contains(LIST))) return;
+  const all = (await chrome.management.getAll()).filter(({ id, name, permissions, type }) => type === 'extension' && id !== chrome.runtime.id
+    && /download|\b[IF]DM\b/i.test(name) && permissions.some((right) => right === 'downloads' || right === 'nativeMessaging'));
+  at('managers').replaceChildren(...all.map(({ id, name, enabled, mayDisable }) => {
+    const row = document.createElement('li'), button = document.createElement('button');
+    Object.assign(button, { type: 'button', className: enabled ? 'main' : 'plain', textContent: enabled ? 'Turn off' : 'Turn on', disabled: enabled && !mayDisable });
+    button.addEventListener('click', () => chrome.management.setEnabled(id, !enabled).catch(() => {}).then(showManagers));
+    row.append(name, button);
+    return row;
+  }));
+  at('look').hidden = all.length > 0;
+  at('found').textContent = all.some(({ enabled }) => enabled) ? '' : 'No other extension takes your downloads now.';
+}
+
+at('look').addEventListener('click', async () => {
+  if (await chrome.permissions.request(LIST)) await showManagers();
+});
+await showManagers();
+
 chrome.storage.onChanged.addListener(show);
 await show();

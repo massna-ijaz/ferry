@@ -12,7 +12,11 @@ const folder = mkdtempSync(join(tmpdir(), 'ferry-chrome-')), extension = join(fo
 cpSync(source, extension, { recursive: true });
 const manifest = JSON.parse(readFileSync(join(extension, 'manifest.json')));
 manifest.host_permissions.push('http://127.0.0.1/*'); // the stand-ins
+manifest.permissions.push(...manifest.optional_permissions); // nobody is there to press Allow
 writeFileSync(join(extension, 'manifest.json'), JSON.stringify(manifest));
+const rival = join(folder, 'rival'); // another download manager
+mkdirSync(rival);
+writeFileSync(join(rival, 'manifest.json'), JSON.stringify({ manifest_version: 3, name: 'Free Download Manager', version: '1', permissions: ['downloads'] }));
 const profile = join(folder, 'profile');
 const id = [...createHash('sha256').update(Buffer.from(manifest.key, 'base64')).digest('hex').slice(0, 32)].map((digit) => String.fromCharCode(97 + parseInt(digit, 16))).join('');
 mkdirSync(join(profile, 'Default'), { recursive: true });
@@ -20,7 +24,7 @@ writeFileSync(join(profile, 'Default', 'Preferences'), JSON.stringify({ download
 
 const browser = spawn(chrome, [
   '--headless=new', '--no-sandbox', '--no-proxy-server', '--disable-component-update', '--disable-background-networking', `--unsafely-treat-insecure-origin-as-secure=${origin}`, '--no-first-run', '--no-default-browser-check', '--disable-search-engine-choice-screen', '--remote-debugging-pipe', '--window-size=1300,900',
-  `--user-data-dir=${profile}`, `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, '--host-resolver-rules=MAP *.example 127.0.0.1', 'about:blank',
+  `--user-data-dir=${profile}`, `--disable-extensions-except=${extension},${rival}`, `--load-extension=${extension},${rival}`, '--host-resolver-rules=MAP *.example 127.0.0.1', 'about:blank',
 ], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
 process.on('exit', () => browser.kill());
 

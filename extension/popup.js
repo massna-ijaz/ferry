@@ -1,6 +1,6 @@
-import { NAMES, drives, size } from './ferry.js';
+import { NAMES, change, drives, settings, size } from './ferry.js';
 
-const [form, url, to, say, files] = ['new', 'url', 'to', 'say', 'files'].map((id) => document.getElementById(id));
+const [rule, where, form, url, to, say, files] = ['rule', 'where', 'new', 'url', 'to', 'say', 'files'].map((id) => document.getElementById(id));
 const make = (tag, props = {}, ...inside) => {
   const element = Object.assign(document.createElement(tag), props);
   element.append(...inside.filter(Boolean));
@@ -31,8 +31,11 @@ function show(transfers = []) {
 
 const ready = await drives();
 if (ready.google) {
-  to.append(...Object.keys(ready).filter((drive) => ready[drive]).map((drive) => make('option', { value: drive, textContent: NAMES[drive] })));
-  form.hidden = false;
+  const places = [...Object.keys(ready).filter((drive) => ready[drive]), 'computer'];
+  for (const list of [where, to]) list.append(...places.map((place) => make('option', { value: place, textContent: NAMES[place] })));
+  where.value = (await settings()).where;
+  where.addEventListener('change', () => change({ where: where.value }));
+  rule.hidden = form.hidden = false;
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
     const button = form.querySelector('button');

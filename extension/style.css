@@ -42,12 +42,14 @@ button:disabled { cursor: default; opacity: .5; }
 .question h1 { font-size: 23px; }
 .file { margin: 4px 0 16px; color: var(--soft); overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; overflow: hidden; }
 .places { display: grid; gap: 9px; }
-.places button { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 13px 16px 9px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--panel); text-align: left; }
-.places button:hover:not(:disabled) { border-color: var(--orange); background: var(--hover); }
+.places button, .places label { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 13px 16px 9px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--panel); text-align: left; cursor: pointer; }
+.places button:hover:not(:disabled), .places label:hover:not(:has(:disabled)) { border-color: var(--orange); background: var(--hover); }
 .places b { font-size: 18px; font-weight: 700; }
 .places small { grid-column: 1; font-size: 14.5px; color: var(--soft); }
 .places kbd { grid-row: 1; grid-column: 2; font: inherit; font-size: 14px; color: var(--soft); }
-.say { min-height: 3em; margin-top: 14px; }
+.always { display: flex; gap: 9px; align-items: center; margin-top: 13px; padding-top: 3px; color: var(--soft); cursor: pointer; }
+.always input { flex: none; width: 18px; height: 18px; margin: 0 0 4px; accent-color: var(--brick); }
+.say { min-height: 3em; margin-top: 12px; }
 .say::first-letter { text-transform: uppercase; } /* the errors of the script begin with a small letter */
 .say.bad { padding-left: 12px; border-left: 4px solid var(--orange); }
 
@@ -58,6 +60,8 @@ button:disabled { cursor: default; opacity: .5; }
 .list header h1 { font-size: 34px; color: var(--cream); }
 .list header .sign { margin-bottom: -12px; }
 .list main { padding: 16px 18px 18px; }
+.rule { display: grid; grid-template-columns: auto 1fr; align-items: center; gap: 12px; margin-bottom: 14px; padding-bottom: 15px; border-bottom: 1px solid var(--line); font-weight: 650; }
+.rule select { font-weight: 450; }
 .new { display: grid; grid-template-columns: 1fr auto; gap: 8px; margin-bottom: 16px; }
 .new input { grid-column: 1 / -1; }
 input, select { width: 100%; padding: .56em .7em .4em; border: 1.5px solid var(--line); border-radius: 6px; background: var(--panel); }
@@ -89,5 +93,15 @@ progress::-webkit-progress-value { background: var(--yellow); }
 .setup summary { cursor: pointer; font-weight: 650; }
 .setup summary + p { margin-top: 12px; }
 #share { margin-top: 16px; }
-.setup select { width: auto; margin-top: 8px; padding-right: 2em; }
+.setup select { width: auto; padding-right: 2em; }
+.setup .places { margin-top: 14px; }
+.setup .places label { grid-template-columns: auto 1fr; column-gap: 13px; }
+.setup .places input { grid-row: 1 / 3; align-self: center; width: 20px; height: 20px; margin: 0 0 4px; accent-color: var(--brick); }
+.setup .places small { grid-column: 2; font-size: 15px; }
+.setup .places label:has(:checked) { border-color: var(--brick); box-shadow: inset 0 0 0 1px var(--brick); }
+.setup .places label:has(:disabled) { cursor: default; opacity: .5; }
+.setup .sizes { margin-top: 14px; }
+.setup .managers { display: grid; list-style: none; }
+.setup .managers li { display: flex; align-items: center; justify-content: space-between; gap: 14px; padding: 10px 0; border-bottom: 1px solid var(--line); font-weight: 650; }
+.setup .managers li:first-child { margin-top: 8px; }
 @media (prefers-reduced-motion: reduce) { .boat, .boat g, .sign { transition: none !important; animation: none; } }

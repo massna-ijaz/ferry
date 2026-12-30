@@ -9,6 +9,7 @@
   "homepage_url": "https://massnaijaz.xyz/ferry/",
   "minimum_chrome_version": "120",
   "permissions": ["alarms", "downloads", "identity", "notifications", "storage"],
+  "optional_permissions": ["management"],
   "host_permissions": ["https://script.google.com/*", "https://script.googleusercontent.com/*"],
   "background": { "service_worker": "background.js", "type": "module" },
   "action": { "default_popup": "popup.html" },

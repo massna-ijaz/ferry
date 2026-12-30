@@ -72,6 +72,9 @@ function start_(ask) {
       return finish_(there, { id: there.file });
     }
     check_(source, name);
+    if (ask.type && source.type.split(';')[0].trim().toLowerCase() !== ask.type.toLowerCase()) {
+      throw stop_('source', 'the site gives this file only to your browser');
+    }
     if (to !== 'google' && !ask.session) return { opens: { name: name, folder: folder, size: source.size } };
     job = {
       id: Utilities.getUuid().slice(0, 8), url: ask.url, to: to, name: name, folder: folder, size: source.size, at: 0,

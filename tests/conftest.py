@@ -62,11 +62,14 @@ class Site(Server):
         self.files, self.moved, self.extra, self.trouble, self.asked, self.pages = {}, {}, {}, [], [], {}
         self.parts, self.etag, self.need, self.seen = True, '"one"', None, []
         self.packs, self.tells = False, True  # sends whole files packed, and their size
+        self.others = None  # the answer to everybody who is not a browser
 
     def answer(self, method: str, path: str, headers: Message, body: bytes):
         range_ = headers["Range"]
         self.asked.append((path, range_))
         self.seen.append(dict(headers))
+        if self.others and "Mozilla" not in (headers["User-Agent"] or ""):
+            return self.others
         if path in self.moved:
             return 302, [("Location", self.moved[path]), *self.extra.get(path, [])], b""
         if self.need and headers["Authorization"] != self.need:

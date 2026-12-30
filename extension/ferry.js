@@ -9,7 +9,8 @@ const DEFAULTS = {
   shared: 'https://script.google.com/macros/s/AKfycbxd6JQ7plAeQea65gk2MwSidxyH-pvcDavi0n7w8XKHeNRzE3anNznFzfbQQIEjqWTp/exec',
   url: '', key: '', account: '', // the script in use, the key if it is one of your own, and whose Drive gets the files
   onedrive: false, // whether you have signed in to Microsoft; the login itself is only in the memory of Chrome
-  smallest: 0, // ask only for files of this many bytes or more; -1 never asks
+  where: 'ask', // where a download goes: ask, google, onedrive or computer
+  smallest: 0, // smaller files than this many bytes stay on the computer
   microsoft: { app: 'b2c6726d-29bd-4c21-8277-3461732e23f1', login: 'https://login.microsoftonline.com/common/oauth2/v2.0/', drive: 'https://graph.microsoft.com/v1.0/me/drive/' },
 };
 const SCOPE = 'Files.ReadWrite.AppFolder offline_access'; // only the folder Apps/Ferry
@@ -91,7 +92,7 @@ export async function leaveGoogle() {
       if (error.kind !== 'login') throw error; // otherwise the permission is gone already
     });
   }
-  await change({ url: '', key: '', account: '', active: [] });
+  await change({ url: '', key: '', account: '', where: 'ask', active: [] });
   await chrome.alarms.clear('look');
   await chrome.action.setBadgeText({ text: '' });
 }
@@ -110,9 +111,10 @@ export async function connect(text) {
   await use(url, key, await ask('hello', {}, { url, key }));
 }
 
-// Hands a link over. Google goes on with it, also when this computer is off.
-export async function start(to, url, name, headers = {}) {
-  const wanted = { to, url, name, headers, background: true };
+// Hands a link over. Google goes on with it, also when this computer is off. The type is only for files whose size nobody knows:
+// if Google gets something of another type, it is not the file that this browser got.
+export async function start(to, url, name, type) {
+  const wanted = { to, url, name, type, background: true };
   let job = await ask('start', wanted);
   if (to !== 'onedrive') return job;
   if (job.done && !(await inOneDrive(job.file.id))) { // somebody deleted the file, so send it again
@@ -136,8 +138,9 @@ export async function signIn(interactive = true) {
 }
 
 export async function signOut() {
+  const { where } = await settings();
   await chrome.storage.session.remove('login');
-  await change({ onedrive: false });
+  await change({ onedrive: false, where: where === 'onedrive' ? 'ask' : where });
 }
 
 const code = (bytes) => btoa(String.fromCharCode(...bytes)).replaceAll('+', '-').replaceAll('/', '_').replace(/=+$/, '');

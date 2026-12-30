@@ -34,13 +34,29 @@
   </section>
 
   <section>
-    <h2>When should Ferry ask?</h2>
-    <select id="smallest" aria-label="When should Ferry ask?">
-      <option value="0">For every download</option>
-      <option value="10485760">For files of 10 MB or more</option>
-      <option value="104857600">For files of 100 MB or more</option>
-      <option value="-1">Never</option>
-    </select>
+    <h2>Where should downloads go?</h2>
+    <p>Click the download button of a site, as always. Ferry notices it by itself.</p>
+    <div class="places" id="places" role="radiogroup" aria-label="Where should downloads go?">
+      <label><input type="radio" name="where" value="ask"><b>Ask me every time</b><small>A small window opens when a download begins</small></label>
+      <label><input type="radio" name="where" value="google"><b>Google Drive</b><small>Without a question. Your internet connection stays free</small></label>
+      <label><input type="radio" name="where" value="onedrive"><b>OneDrive</b><small>Without a question. Your internet connection stays free</small></label>
+      <label><input type="radio" name="where" value="computer"><b>This computer</b><small>Chrome downloads as usual, over your internet connection</small></label>
+    </div>
+    <p class="sizes" id="sizes"><label for="smallest">For</label> <select id="smallest">
+      <option value="0">files of every size</option>
+      <option value="10485760">files of 10 MB or more</option>
+      <option value="104857600">files of 100 MB or more</option>
+    </select></p>
+    <p class="hint">Some sites give a file only to your browser, for example after a login. Such a file stays on this computer, and Ferry tells you.</p>
+  </section>
+
+  <section>
+    <h2>Other download managers</h2>
+    <p>IDM, FDM and others can take a download before Ferry sees it. You can turn them off here, and on again later.</p>
+    <ul class="managers" id="managers"></ul>
+    <div class="row"><button type="button" class="plain" id="look">Look for them</button></div>
+    <p class="say" id="found" role="status"></p>
+    <p class="hint">Does IDM still take your downloads? In IDM, open Options, General, and untick Google Chrome.</p>
   </section>
 
   <details id="own">
