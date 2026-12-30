@@ -1,0 +1,37 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Where should this file go?</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="ask.js"></script>
+</head>
+<body class="ask">
+<div class="river" aria-hidden="true">
+  <svg viewBox="0 0 640 178">
+    <path d="M-20 178V131q25-9 50 0t50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0 50 0V178Z" fill="#14505d"/>
+    <path d="M0 178V112H112Q130 112 138 130L156 178Z" fill="#5a1f14"/>
+    <path d="M640 178V112H528Q510 112 502 130L484 178Z" fill="#5a1f14"/>
+    <g class="boat"><g>
+      <path d="M4 104 8 101 31 119H164L187 101 191 104 169 146Q166 150 160 150H35Q29 150 26 146Z" fill="#f6e7d2"/>
+      <path d="M17 127H178L173 135H22Z" fill="#ff7a59"/>
+      <path d="M144 119V78H158V119Z" fill="#f6e7d2"/><path d="M140 78H162V72H140Z" fill="#ff7a59"/><path d="M147 84H155V94H147Z" fill="#0d3c47"/>
+      <path d="M151 72V52" stroke="#f6e7d2" stroke-width="2.4"/><path d="M152 52 169 58 152 64Z" fill="#ffc857"/>
+      <rect x="46" y="75" width="86" height="44" fill="#ffc857"/><rect x="51" y="80" width="76" height="34" fill="none" stroke="#c98c1d" stroke-width="2.6"/>
+      <text id="crate" x="89" y="102.5" text-anchor="middle" font-size="16" font-weight="750" fill="#2b0f0a">file</text>
+    </g></g>
+    <path d="M-40 178V142q20-8 40 0t40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0 40 0V178Z" fill="#0d3c47"/>
+  </svg>
+</div>
+<main class="question">
+  <h1>Where should this file go?</h1>
+  <p class="file" id="file"></p>
+  <div class="places">
+    <button type="button" data-to="computer" disabled><b>This computer</b><kbd>1</kbd><small>Uses your internet connection, as always</small></button>
+    <button type="button" data-to="google" disabled><b>Google Drive</b><kbd>2</kbd><small>Google fetches it, and your connection stays free</small></button>
+    <button type="button" data-to="onedrive" disabled><b>OneDrive</b><kbd>3</kbd><small>Google fetches it for OneDrive, and your connection stays free</small></button>
+  </div>
+  <p class="say" id="say" role="status"></p>
+</main>
+</body>
+</html>

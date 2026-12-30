@@ -1,0 +1,133 @@
+// Catches each download, asks where it should go, and tells you when it has arrived in your drive.
+import { NAMES, Refused, ask, drives, settings, start } from './ferry.js';
+
+const waiting = new Map(); // the downloads that wait for an answer, with the function that lets each one go on
+
+// A server at Google cannot reach files that exist only in this browser, on this computer or in this network.
+const PRIVATE = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[|[^.]+$)|\.(local|internal|lan|home)$/i;
+
+async function matters(item) {
+  if (item.byExtensionId || item.incognito || !/^https?:/.test(item.finalUrl || item.url)) return false;
+  if (PRIVATE.test(new URL(item.finalUrl || item.url).hostname)) return false;
+  const { smallest } = await settings(), { google } = await drives();
+  return google && smallest >= 0 && (item.totalBytes < 0 || item.totalBytes >= smallest);
+}
+
+chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
+  catchDownload(item, suggest).catch(() => suggest());
+  return true; // the answer comes later
+});
+
+async function catchDownload(item, suggest) {
+  if (!(await matters(item))) return suggest();
+  await chrome.downloads.pause(item.id).catch(() => {}); // a small file may be complete already, and then only its place is open
+  const question = { id: item.id, name: item.filename.split(/[\\/]/).pop(), size: item.totalBytes, urls: [...new Set([item.url, item.finalUrl || item.url])] };
+  waiting.set(item.id, suggest);
+  await chrome.storage.session.set({ [`ask:${item.id}`]: question });
+  const { left = 0, top = 0, width = 1280 } = await chrome.windows.getLastFocused().catch(() => ({}));
+  const box = await chrome.windows.create({ url: `ask.html#${item.id}`, type: 'popup', width: 520, height: 660, left: Math.max(0, Math.round(left + (width - 520) / 2)), top: Math.max(0, top + 60) });
+  await chrome.storage.session.set({ [`window:${box.id}`]: item.id });
+}
+
+// A closed window means: go on as if Ferry were not there.
+chrome.windows.onRemoved.addListener(async (box) => {
+  const { [`window:${box}`]: id } = await chrome.storage.session.get(`window:${box}`);
+  if (id === undefined) return;
+  await chrome.storage.session.remove(`window:${box}`);
+  await toComputer(id);
+});
+
+async function toComputer(id) {
+  await chrome.storage.session.remove(`ask:${id}`);
+  const suggest = waiting.get(id);
+  waiting.delete(id);
+  const [item] = await chrome.downloads.search({ id });
+  if (item?.paused) await chrome.downloads.resume(id).catch(() => {});
+  suggest?.();
+}
+
+async function toDrive(id, to) {
+  const { [`ask:${id}`]: question } = await chrome.storage.session.get(`ask:${id}`);
+  if (!question) throw new Refused('This download has ended already');
+  const job = await hand(to, question);
+  await chrome.storage.session.remove(`ask:${id}`);
+  await chrome.downloads.cancel(id).catch(() => {});
+  await chrome.downloads.removeFile(id).catch(() => {}); // Chrome waits 15 seconds for an answer and then saves a file that is complete already
+  waiting.get(id)?.();
+  waiting.delete(id);
+  await chrome.downloads.erase({ id });
+  await watch();
+  return job;
+}
+
+// Tries the link that was clicked, and then the one that it led to. The size shows whether the site gives Google the same file.
+async function hand(to, { name, size, urls }) {
+  let reason;
+  for (const url of urls) {
+    try {
+      const job = await start(to, url, name);
+      if (size < 0 || job.size === size) return job;
+      if (!job.done) await ask('cancel', { id: job.id });
+      reason = new Refused('the site gives this file only to your browser', 'source');
+    } catch (error) {
+      if (error.kind !== 'source') throw error;
+      reason = error;
+    }
+  }
+  throw reason;
+}
+
+// ---- While files are on their way
+
+async function watch() {
+  await chrome.alarms.create('look', { periodInMinutes: 1 });
+  await look();
+}
+
+async function look() {
+  const { transfers } = await ask('list'), { active = [] } = await chrome.storage.local.get('active');
+  const open = transfers.filter((one) => one.background && !one.done && !one.error);
+  for (const one of transfers.filter(({ id }) => active.includes(id) && !open.some((other) => other.id === id))) {
+    chrome.notifications.create(one.link || one.id, {
+      type: 'basic', iconUrl: 'icons/128.png', title: one.error ? `${one.name} did not arrive` : `${one.name} is in ${NAMES[one.to]}`, message: one.error || 'Click here to open it.',
+    });
+  }
+  await chrome.storage.local.set({ active: open.map(({ id }) => id) });
+  await chrome.action.setBadgeBackgroundColor({ color: '#8a3322' });
+  await chrome.action.setBadgeText({ text: open.length ? String(open.length) : '' });
+  if (!open.length) await chrome.alarms.clear('look');
+  return transfers;
+}
+
+chrome.alarms.onAlarm.addListener(() => look().catch(() => {}));
+chrome.notifications.onClicked.addListener((link) => {
+  if (link.startsWith('https://')) chrome.tabs.create({ url: link });
+  chrome.notifications.clear(link);
+});
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  if (reason === 'install') chrome.runtime.openOptionsPage();
+});
+
+// ---- The windows of Ferry
+
+const actions = {
+  alive: async () => {}, // the open window calls this, so that Chrome does not stop this script while somebody thinks
+  computer: ({ id }) => toComputer(id),
+  drive: ({ id, to }) => toDrive(id, to),
+  link: async ({ to, url }) => {
+    const job = await start(to, url);
+    await watch();
+    return job;
+  },
+  list: () => look(),
+  cancel: async ({ id }) => {
+    await ask('cancel', { id });
+    return look();
+  },
+};
+
+chrome.runtime.onMessage.addListener((message, sender, answer) => {
+  if (sender.id !== chrome.runtime.id || !Object.hasOwn(actions, message.do)) return false;
+  actions[message.do](message).then((value) => answer({ value }), (error) => answer({ error: error.message, kind: error.kind }));
+  return true;
+});

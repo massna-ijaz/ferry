@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Ferry</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="popup.js"></script>
+</head>
+<body class="list">
+<header><h1>Ferry</h1><a href="setup.html" target="_blank">Settings</a></header>
+<main>
+  <form class="new" id="new" hidden>
+    <input type="url" id="url" placeholder="Paste a link" aria-label="Link of the file" required>
+    <select id="to" aria-label="Drive"></select>
+    <button class="main">Send</button>
+  </form>
+  <p class="say" id="say" role="status" hidden></p>
+  <ul class="files" id="files"></ul>
+</main>
+</body>
+</html>

@@ -1,0 +1,19 @@
+{
+  "manifest_version": 3,
+  "name": "Ferry: downloads straight to Google Drive",
+  "short_name": "Ferry",
+  "version": "0.1.0",
+  "description": "Asks where each download should go: this computer or Google Drive. For Google Drive, your internet connection stays free.",
+  "author": "Massna Ijaz",
+  "homepage_url": "https://massnaijaz.xyz/ferry/",
+  "minimum_chrome_version": "120",
+  "permissions": ["alarms", "downloads", "notifications", "storage"],
+  "host_permissions": [
+    "https://script.google.com/*",
+    "https://script.googleusercontent.com/*"
+  ],
+  "background": { "service_worker": "background.js", "type": "module" },
+  "action": { "default_popup": "popup.html" },
+  "options_page": "setup.html",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" }
+}

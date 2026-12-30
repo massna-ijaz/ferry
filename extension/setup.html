@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Settings of Ferry</title>
+<link rel="stylesheet" href="style.css">
+<script type="module" src="setup.js"></script>
+</head>
+<body>
+<main class="setup">
+  <h1>Ferry</h1>
+  <p>Downloads can go straight to your drive, without your internet connection.</p>
+
+  <section>
+    <h2>Google <span class="ok" id="google" hidden>Connected</span></h2>
+    <p>A small script in your own Google account fetches the files. It may use only the files that it creates itself.</p>
+    <ol>
+      <li><a href="https://script.google.com/create" target="_blank" rel="noopener">Open a new script</a>, delete what is in it, and paste this one.
+        <div class="row"><button type="button" class="plain" data-copy="Ferry.gs">Copy the script</button></div></li>
+      <li>In Project Settings, turn on “Show "appsscript.json" manifest file in editor”. Then open that file and paste this one over it.
+        <div class="row"><button type="button" class="plain" data-copy="appsscript.json">Copy the manifest</button></div></li>
+      <li>Save, and choose Deploy, New deployment, Deploy. It already says: Web app, Me, Anyone. Google asks for your permission.</li>
+      <li>Paste the web app URL here.
+        <form class="row" id="connect"><input id="url" aria-label="Web app URL" placeholder="https://script.google.com/macros/s/.../exec" required><button class="main">Connect</button></form></li>
+    </ol>
+    <p class="say" id="said" role="status"></p>
+    <div id="share" hidden>
+      <p>To use the same script on another computer or in Python, copy this line. Keep it to yourself: whoever has it can put files into your drive.</p>
+      <div class="row"><button type="button" class="plain" id="line">Copy the line</button></div>
+    </div>
+  </section>
+
+  <section id="other" hidden>
+    <h2>OneDrive <span class="ok" id="onedrive" hidden>Connected</span></h2>
+    <p>Google fetches the file and hands it to OneDrive. Ferry may use only its own folder there, and your login stays in this browser.</p>
+    <div class="row"><button type="button" class="main" id="microsoft">Sign in to Microsoft</button></div>
+    <p class="say" id="told" role="status"></p>
+  </section>
+
+  <section>
+    <h2>When should Ferry ask?</h2>
+    <select id="smallest" aria-label="When should Ferry ask?">
+      <option value="0">For every download</option>
+      <option value="10485760">For files of 10 MB or more</option>
+      <option value="104857600">For files of 100 MB or more</option>
+      <option value="-1">Never</option>
+    </select>
+  </section>
+</main>
+</body>
+</html>
