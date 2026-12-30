@@ -65,9 +65,11 @@ class Chrome:
 
 @pytest.fixture
 def chrome(site, request):
-    program = os.environ.get("FERRY_CHROME") or shutil.which("google-chrome") or shutil.which("chromium")
-    version = subprocess.run([program, "--version"], capture_output=True, text=True).stdout if program else ""
-    if not shutil.which("node") or not ("for Testing" in version or "Chromium" in version):
+    program = os.environ.get("FERRY_CHROME")
+    if not program and (program := shutil.which("google-chrome") or shutil.which("chromium")):
+        version = subprocess.run([program, "--version"], capture_output=True, text=True).stdout
+        program = program if "for Testing" in version or "Chromium" in version else None
+    if not program or not shutil.which("node"):
         pytest.skip("this test needs Node.js and Chrome for Testing, because the usual Chrome loads no extension from a script")
     chrome = Chrome(program, f"http://files.example:{site.port}", *getattr(request, "param", ()))
     chrome.store(fast=hasattr(request, "param"))
@@ -350,7 +352,7 @@ def test_list_with_everything(ready, link, site):
     rows = "return [...document.querySelectorAll('#files li')].map((one) => one.innerText.replace(/\\s+/g, ' '))"
     ready.click(link)
     ready.step("wait", "popup.html", rows.replace("return ", "return (") + ")[0]?.startsWith('big.zip Paused at ')")
-    assert ready.step("run", "popup.html", rows)[0].endswith("% of 57.2 MB Resume Cancel")
+    assert ready.step("run", "popup.html", rows)[0].endswith("% of 57.2 MB Resume Cancel In one part. Turn on faster downloads")
     for name in ("c", "d"):
         ready.click(link.replace("big", name))
         ready.step("wait", "popup.html", rows.replace("return ", "return (") + f")[1] === '{name}.zip 1.43 MB on this computer Show in folder'")
@@ -366,6 +368,33 @@ def test_list_with_everything(ready, link, site):
     ready.step("wait", "popup.html", rows.replace("return ", "return (") + ").at(-1) === 'big.zip 57.2 MB on this computer Show in folder'")
     ready.step("run", "popup.html", "document.getElementById('more').click()")
     assert [row.split()[0] for row in ready.step("run", "popup.html", rows)] == ["d.zip", "c.zip"]
+
+
+def test_the_number_of_downloads_is_right_at_once(ready, link, site, boat):
+    site.files["/c.zip"] = site.files["/d.zip"] = DATA
+    for name in ("big", "c", "d"):
+        boat.start(link.replace("big", name))
+    number = "return document.getElementById('more').checkVisibility() && document.getElementById('more').textContent"
+    ready.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
+    ready.step("wait", "popup.html", number + " === 'View all 3 downloads'")
+
+    # Google does not answer now, but the list knows what it knew.
+    ready.store(url="http://127.0.0.1:9/exec")
+    ready.step("run", "popup.html", "setTimeout(() => location.reload())")
+    ready.step("wait", "popup.html", "return !document.getElementById('say').hidden")
+    assert ready.step("run", "popup.html", number) == "View all 3 downloads"
+
+    # After a new start of the browser nobody knows the number until Google answers.
+    ready.step("run", "background.js", "await chrome.storage.session.clear()")
+    ready.store(where="computer")
+    for name in ("big", "c", "d"):
+        ready.click(link.replace("big", name))
+    ready.step("wait", "background.js", "return (await chrome.downloads.search({ state: 'complete' })).length === 3")
+    ready.step("run", "popup.html", "setTimeout(() => location.reload())")
+    ready.step("wait", "popup.html", number + " === 'View all downloads'")
+    ready.store(url=boat._url)
+    ready.step("run", "popup.html", "setTimeout(() => location.reload())")
+    ready.step("wait", "popup.html", number + " === 'View all 6 downloads'")
 
 
 def test_where_downloads_go(ready):
@@ -569,6 +598,9 @@ def test_turning_the_parts_off_and_on(chrome, link, site, big, boat):
         chrome.step("wait", "setup.html", f"return document.getElementById('fast').hidden !== {json.dumps(on)}")
         assert chrome.step("run", "background.js", "return chrome.permissions.contains({ origins: ['https://script.google.com/*', 'https://script.googleusercontent.com/*'] })")
         chrome.click(link)
+        if not on:
+            chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
+            chrome.step("wait", "popup.html", "return document.querySelector('.why')?.innerText === 'In one part. Turn on faster downloads'")
         chrome.step("wait", "background.js", f"return (await chrome.downloads.search({{ state: 'complete' }})).length === {on + 1}")
         assert bool(asked(site)) == on
 
@@ -616,8 +648,13 @@ def test_chrome_alone_where_parts_do_not_fit(chrome, link, site, big):
     names = ["small.zip", "setup.exe", "big.zip"]
     site.files.update({"/small.zip": DATA, "/setup.exe": big})
     site.parts = False
-    for done, name in enumerate(names, 1):
+    site.speed = 20_000_000
+    chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
+    whys = ["", "In one part: the browser checks programs itself.", "In one part: the site does not send parts of the same file."]
+    for done, (name, why) in enumerate(zip(names, whys, strict=True), 1):
         chrome.click(link.replace("big.zip", name))
+        if why:
+            chrome.step("wait", "popup.html", f"return document.querySelector('.why')?.textContent === {json.dumps(why)}")
         chrome.step("wait", "background.js", f"return (await chrome.downloads.search({{ state: 'complete' }})).length === {done}")
         assert (chrome.folder / name).read_bytes() == site.files["/" + name]
     assert [range_ for path, range_ in site.asked if range_] == ["bytes=0-4999999"]  # one question to the site of the large file
@@ -628,6 +665,8 @@ def test_chrome_alone_if_there_is_little_space(chrome, link, site, big):
     site.speed = 20_000_000
     chrome.step("wait", "background.js", ALONE)
     chrome.step("run", "background.js", "await chrome.offscreen.createDocument({ url: 'parts.html', reasons: ['BLOBS'], justification: 'a test' })")
-    chrome.step("run", "parts.html", "navigator.storage.estimate = async () => ({ quota: 600_000_000, usage: 0 })")  # 80 MB for the file, and 512 MB to spare
+    chrome.step("run", "parts.html", "navigator.storage.estimate = async () => ({ quota: 79_000_000, usage: 0 })")  # the parts and the file need 80 MB
+    chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
     chrome.click(link)
+    chrome.step("wait", "popup.html", "return document.querySelector('.why')?.textContent === 'In one part: this computer has too little space left for the parts.'")
     assert chrome.saved("big.zip") == big and asked(site) == []

@@ -70,6 +70,7 @@ input, select { width: 100%; padding: .56em .7em .4em; border: 1.5px solid var(-
 .files .name { font-weight: 650; overflow-wrap: anywhere; }
 .files .state { display: flex; align-items: baseline; gap: 14px; font-size: 14.5px; color: var(--soft); }
 .files .state span { flex: 1; }
+.files .why { margin-top: 2px; font-size: 14.5px; color: var(--soft); }
 .files button { padding: 0; border: 0; background: none; text-decoration: underline var(--orange) 2px; text-underline-offset: .2em; }
 #more { width: 100%; margin-top: 6px; }
 .all :is(.rule, .new) { display: none; }

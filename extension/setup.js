@@ -97,6 +97,7 @@ at('look').addEventListener('click', async () => {
 });
 await showManagers();
 
+at('version').textContent = `Ferry ${chrome.runtime.getManifest().version}`;
 chrome.storage.onChanged.addListener(show);
 chrome.permissions.onRemoved.addListener(show);
 await show();

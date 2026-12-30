@@ -72,39 +72,43 @@ async function toComputer(id, name) {
   if (!suggest && !question) return;
   waiting.delete(id);
   await chrome.storage.session.remove(`ask:${id}`);
-  const [item] = await chrome.downloads.search({ id }), job = item && await inParts(item, name ?? question.name);
+  const [item] = await chrome.downloads.search({ id }), { id: job, why } = item ? await inParts(item, name ?? question.name) : {};
   if (!job && question) await chrome.downloads.resume(id).catch(() => {}); // it was paused for the question
   await letGo(id, suggest);
-  if (!job) return;
-  if (await allowed(id)) {
+  const refusal = job ? await refusalOf(id) : why;
+  if (job && !refusal) {
     await drop(id);
     if ((await chrome.runtime.getContexts({ contextTypes: ['POPUP'] })).length) return; // the list is open already
     chrome.action.openPopup().catch(() => notify('', `${name ?? question.name} comes in several parts`, 'The icon of Ferry shows how far it is.'));
-  } else {
+    return;
+  }
+  if (job) {
     await parts({ part: 'cancel', id: job });
     await chrome.downloads.resume(id).catch(() => {});
   }
+  if (refusal) await chrome.storage.session.set({ [`alone:${id}`]: refusal }); // the list shows it
 }
 
-// Chrome alone brings programs, because it checks them more closely if it knows where they come from.
+// The browser alone brings programs, because it checks them more closely if it knows where they come from.
 const PROGRAM = /\.(apk|appinstaller|appx(bundle)?|bat|cmd|com|crx|deb|dll|dmg|exe|jar|js|msi|msix(bundle)?|pkg|ps1|reg|rpm|run|scr|sh|vbs)$/i;
 
-// Begins to bring a large file in several parts at once, if you have allowed it and the site sends parts. Otherwise Chrome goes on alone.
+// Begins to bring a large file in several parts at once and gives the id of the job. Otherwise the browser goes on alone, and `why` says why.
 async function inParts({ url, finalUrl = url, referrer, totalBytes, incognito, byExtensionId }, name) {
-  if (totalBytes < LARGE || incognito || PROGRAM.test(name) || !/^https?:/.test(finalUrl) || (byExtensionId && byExtensionId !== chrome.runtime.id)) return null;
-  if (finalUrl.startsWith('http:') && referrer?.startsWith('https:')) return null; // Chrome warns of these
-  if (!(await isFast())) return null;
-  return parts({ part: 'begin', url: finalUrl, source: url, name, size: totalBytes }).catch(() => null);
+  if (totalBytes < LARGE || incognito || !/^https?:/.test(finalUrl) || (byExtensionId && byExtensionId !== chrome.runtime.id)) return {};
+  if (!(await isFast())) return { why: 'off' };
+  if (PROGRAM.test(name)) return { why: 'the browser checks programs itself' };
+  if (finalUrl.startsWith('http:') && referrer?.startsWith('https:')) return { why: 'the link is not secure, so the browser checks it itself' };
+  return parts({ part: 'begin', url: finalUrl, source: url, name, size: totalBytes }).catch(({ message }) => ({ why: message }));
 }
 
-// Chrome checks the address and then chooses the place. If it warns, asks for a place or has the whole file already, the file is left to it.
-async function allowed(id) {
+// The browser checks the address and then chooses the place. If it warns, asks for a place or has the whole file already, the file is left to it.
+async function refusalOf(id) {
   for (const end = Date.now() + 5000; Date.now() < end; await new Promise((done) => { setTimeout(done, 100); })) {
     const [item] = await chrome.downloads.search({ id });
-    if (item?.state !== 'in_progress') return false;
-    if (item.filename) return item.danger === 'safe';
+    if (item?.state !== 'in_progress') return 'the browser was faster';
+    if (item.filename) return item.danger === 'safe' ? '' : 'the browser checks this file itself';
   }
-  return false;
+  return 'the browser asks you for the place itself';
 }
 
 // Ends the download of Chrome, because somebody else brings the file.
@@ -152,6 +156,7 @@ async function watch() {
 
 async function look() {
   const { transfers } = await ask('list'), { active = [] } = await chrome.storage.local.get('active');
+  await chrome.storage.session.set({ sent: transfers }); // so that the list is there at once the next time
   const open = transfers.filter((one) => one.background && !one.done && !one.error);
   for (const one of transfers.filter(({ id }) => active.includes(id) && !open.some((other) => other.id === id))) {
     notify(one.link || one.id, one.error ? `${one.name} did not arrive` : `${one.name} is in ${NAMES[one.to]}`, one.error || 'Click here to open it.');
@@ -179,6 +184,7 @@ chrome.downloads.onChanged.addListener(async ({ id, state }) => {
   if (!state || state.current === 'in_progress') return;
   const [item] = await chrome.downloads.search({ id });
   joined.delete(item?.url);
+  await chrome.storage.session.remove(`alone:${id}`);
   if (item?.url.startsWith(`blob:${self.origin}/`)) await parts({ part: 'saved', url: item.url, error: item.error });
 });
 

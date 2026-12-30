@@ -16,20 +16,22 @@ async function send(message) {
 }
 
 // ---- The list: what goes to the drives, which the script knows, and what Chrome saves on this computer
-let sent = [], pieces = [], saved = [], all = false;
+let sent = null, pieces = [], saved = [], all = false; // `sent` is null until somebody knows it
 
 // The newest two, or all of them. The rows are made anew only if there are other files or buttons, because a button that is made anew under the mouse loses its click.
 function draw() {
-  const rows = [...sent, ...pieces, ...saved].sort((a, b) => b.open - a.open || b.time - a.time), shown = all ? rows : rows.slice(0, 2);
-  const shape = JSON.stringify(shown.map(({ id, name, open, actions }) => [id, name, open, Object.keys(actions)]));
+  const rows = [...(sent ?? []), ...pieces, ...saved].sort((a, b) => b.open - a.open || b.time - a.time), shown = all ? rows : rows.slice(0, 2);
+  const shape = JSON.stringify(shown.map(({ id, name, open, why, actions }) => [id, name, open, why, Object.keys(actions)]));
   if (files.dataset.shape !== shape) {
     files.dataset.shape = shape;
-    files.replaceChildren(...shown.map(({ name, open, actions }) => make('li', {},
+    files.replaceChildren(...shown.map(({ name, open, why, actions }) => make('li', {},
       make('p', { className: 'name', textContent: name }),
       open && make('progress', { max: 100 }),
       make('p', { className: 'state' }, make('span'), ...Object.entries(actions).map(([textContent, act]) => (typeof act === 'string'
         ? make('a', { href: act, target: '_blank', textContent })
-        : make('button', { type: 'button', onclick: act, textContent })))))));
+        : make('button', { type: 'button', onclick: act, textContent })))),
+      why === 'off' ? make('p', { className: 'why' }, 'In one part. ', make('a', { href: 'setup.html#faster', target: '_blank', textContent: 'Turn on faster downloads' }))
+        : why && make('p', { className: 'why', textContent: `In one part: ${why}.` }))));
   }
   shown.forEach(({ open, part, state, bits }, i) => {
     const bar = files.children[i].querySelector('progress');
@@ -38,22 +40,24 @@ function draw() {
     bar?.style.setProperty('--bits', bits ?? '');
   });
   document.body.classList.toggle('all', all);
-  more.textContent = all ? 'Back' : `View all ${rows.length} downloads`;
+  more.textContent = all ? 'Back' : sent ? `View all ${rows.length} downloads` : 'View all downloads';
   more.hidden = !all && rows.length <= shown.length;
   if (rows.length) none.hidden = true;
 }
 
 const partOf = (some, whole) => (whole > 0 ? Math.floor((100 * some) / whole) : 0);
 
-function show(transfers = []) {
-  sent = transfers.map((one) => {
-    const { id, name, done, error, link } = one, open = !done && !error, part = partOf(one.sent, one.size), drive = NAMES[one.to];
-    return {
-      id, name, open, part, time: one.started ?? Date.now(),
-      state: error || (done ? `${size(one.size)} in ${drive}` : `${part}% of ${size(one.size)} to ${drive}${one.waiting ? `. ${one.waiting}` : ''}`),
-      actions: link ? { Open: link } : { [error ? 'Remove' : 'Cancel']: async () => show(await send({ do: 'cancel', id })) },
-    };
-  });
+const rowsOf = (transfers) => transfers.map((one) => {
+  const { id, name, done, error, link } = one, open = !done && !error, part = partOf(one.sent, one.size), drive = NAMES[one.to];
+  return {
+    id, name, open, part, time: one.started ?? Date.now(),
+    state: error || (done ? `${size(one.size)} in ${drive}` : `${part}% of ${size(one.size)} to ${drive}${one.waiting ? `. ${one.waiting}` : ''}`),
+    actions: link ? { Open: link } : { [error ? 'Remove' : 'Cancel']: async () => show(await send({ do: 'cancel', id })) },
+  };
+});
+
+function show(transfers) {
+  if (transfers) sent = rowsOf(transfers); // otherwise something went wrong, and the old list stays
   draw();
   none.hidden = !say.hidden || !!files.children.length;
 }
@@ -100,11 +104,11 @@ async function look() {
   pieces = readPieces();
   const week = new Date(Date.now() - 7 * 24 * 3600 * 1000).toISOString();
   const items = await chrome.downloads.search({ startedAfter: week, orderBy: ['-startTime'], limit: 100 });
-  const act = (what, id) => () => chrome.downloads[what](id).catch(() => {}).then(look);
+  const act = (what, id) => () => chrome.downloads[what](id).catch(() => {}).then(look), reasons = await chrome.storage.session.get(items.map(({ id }) => `alone:${id}`));
   // A file without a name still waits for the answer where it should go, and one from a blob has just come in parts.
   saved = items.filter(({ url: from, filename, state, exists, canResume }) => filename && (state === 'complete' ? exists : !from.startsWith('blob:') && (state === 'in_progress' || canResume))).map((one) => {
     const { id, state, bytesReceived: got } = one, name = one.filename.split(/[\\/]/).pop(), time = Date.parse(one.startTime);
-    if (state !== 'complete') return onItsWay({ id, name, time, got, all: one.totalBytes, state: state === 'in_progress' && !one.paused ? 'running' : 'paused' }, act);
+    if (state !== 'complete') return { ...onItsWay({ id, name, time, got, all: one.totalBytes, state: state === 'in_progress' && !one.paused ? 'running' : 'paused' }, act), why: reasons[`alone:${id}`] };
     return { id, name, open: false, time, state: `${size(got)} on this computer`, actions: { 'Show in folder': () => chrome.downloads.show(id) } };
   });
   draw();
@@ -134,6 +138,9 @@ if (ready.google) {
     press.disabled = false;
   });
 }
+// First what was known the last time, so that nothing jumps. Google needs some seconds for the answer.
+const known = ready.google ? (await chrome.storage.session.get('sent')).sent : [];
+if (known) sent = rowsOf(known);
 await look();
 setInterval(look, 1000);
 if (pieces.length) await parts({ part: 'look' });

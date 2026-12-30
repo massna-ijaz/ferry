@@ -107,6 +107,7 @@ export async function leaveGoogle() {
     });
   }
   await change({ url: '', key: '', account: '', where: 'ask', active: [] });
+  await chrome.storage.session.remove('sent');
   await chrome.alarms.clear('look');
   await chrome.action.setBadgeText({ text: '' });
 }

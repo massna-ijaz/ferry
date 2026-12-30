@@ -5,7 +5,7 @@ const files = () => navigator.storage.getDirectory();
 const read = (id) => JSON.parse(localStorage.getItem(`part:${id}`));
 const keep = (job) => localStorage.setItem(`part:${job.id}`, JSON.stringify(job));
 
-// Resolves with the state after the first answer of the site.
+// Resolves with what the worker says after the first answer of the site.
 function run(job) {
   return new Promise((answer) => {
     const worker = new Worker('worker.js', { type: 'module' });
@@ -15,7 +15,7 @@ function run(job) {
       keep(data);
       if (data.state !== 'running') halt(data.id);
       if (data.state === 'complete') save(data);
-      answer(data.state);
+      answer(data);
     };
     keep({ ...job, state: 'running', error: null });
     worker.postMessage(read(job.id));
@@ -64,16 +64,17 @@ function rest() {
 
 const actions = {
   look: rest,
+  // Gives the id of the new job, or the reason why there is none.
   async begin(file) {
     // The parts and the joined file need room at the same time. With the permission “unlimitedStorage”, Chrome says how much there is.
     const { quota, usage } = await navigator.storage.estimate(), need = jobs().reduce((sum, { size, got }) => sum + 2 * size - got, 2 * file.size);
-    if (quota - usage < need + 512 * 1024 ** 2) return null;
+    if (quota - usage < need) return { why: 'this computer has too little space left for the parts' };
     const id = crypto.randomUUID();
-    const clock = new Promise((done) => { setTimeout(done, 8000); }); // Chrome waits 15 seconds for an answer
-    const state = await Promise.race([run({ id, ...file, time: Date.now(), got: 0 }), clock]);
-    if (state === 'running' || state === 'complete') return id;
+    const clock = new Promise((done) => { setTimeout(done, 8000, { error: 'the site did not answer in time' }); }); // Chrome waits 15 seconds for an answer
+    const { state, error } = await Promise.race([run({ id, ...file, time: Date.now(), got: 0 }), clock]);
+    if (state === 'running' || state === 'complete') return { id };
     await forget(id);
-    return null;
+    return { why: error };
   },
   pause({ id }) {
     halt(id);
