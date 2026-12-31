@@ -309,8 +309,8 @@ def test_without_a_question(ready, link, google, drive, site):
     google.tell("/minute")
     assert [hashlib.sha256(file["data"]).hexdigest() for file in drive.files.values() if file["name"] == "big.zip"] == [SHA]
     ready.click(link)  # it is there already
-    ready.step("wait", "background.js", "return Object.keys(await chrome.notifications.getAll()).some((id) => id.startsWith('https://drive.google.com/'))")
-    assert ready.items() == [] and len([file for file in drive.files.values() if file["name"] == "big.zip"]) == 1
+    ready.step("wait", "background.js", "return Object.keys(await chrome.notifications.getAll()).some((id) => id.startsWith('https://drive.google.com/')) && !(await chrome.downloads.search({})).length")
+    assert len([file for file in drive.files.values() if file["name"] == "big.zip"]) == 1
 
 
 @pytest.mark.parametrize(
