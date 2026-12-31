@@ -304,7 +304,8 @@ def test_without_a_question(ready, link, google, drive, site):
     ready.store(where="google")
     ready.click(link)
     ready.step("wait", "background.js", "return await chrome.action.getBadgeText({}) === '1'")
-    assert ready.items() == [] and ready.step("files") == [] and ready.step("run", "background.js", TOLD) == 1
+    ready.step("wait", "background.js", TOLD + " === 1")  # this comes last
+    assert ready.items() == [] and ready.step("files") == []
     google.tell("/minute")
     assert [hashlib.sha256(file["data"]).hexdigest() for file in drive.files.values() if file["name"] == "big.zip"] == [SHA]
     ready.click(link)  # it is there already
@@ -657,7 +658,8 @@ def test_cancel_parts(chrome, link, site, big):
     site.speed = 1_000_000
     chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
     chrome.click(link)
-    chrome.step("wait", "popup.html", f"return {ROW}?.endsWith('Pause Cancel')")
+    alone = "document.querySelectorAll('#files li').length === 1 && !(await chrome.downloads.search({})).length"  # before that, the list also has the download of Chrome itself
+    chrome.step("wait", "popup.html", f"return {ROW}?.includes(' in 8 parts') && {alone}")
     chrome.step("run", "popup.html", "[...document.querySelectorAll('#files button')].at(-1).click()")
     chrome.step("wait", "popup.html", "return !document.querySelector('#files li')")
     chrome.step("wait", "popup.html", LEFT + ".length === 0")
