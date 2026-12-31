@@ -3,25 +3,25 @@
 export const NAMES = { computer: 'This computer', google: 'Google Drive', onedrive: 'OneDrive' };
 export const VERSION = 1;
 
-const SCRIPT = /^https:\/\/script\.google\.com\/(?:a\/)?macros\/(?:[\w.-]+\/)?s\/[\w-]+\/exec$/;
 const DEFAULTS = {
   // The script behind the button “Connect Google”. Google runs it as whoever is signed in, in their own account.
   shared: 'https://script.google.com/macros/s/AKfycbxd6JQ7plAeQea65gk2MwSidxyH-pvcDavi0n7w8XKHeNRzE3anNznFzfbQQIEjqWTp/exec',
-  url: '', key: '', account: '', // the script in use, the key if it is one of your own, and whose Drive gets the files
-  onedrive: false, // whether you have signed in to Microsoft; the login itself is only in the memory of Chrome
+  url: '', key: '', account: '', // the script in use, the key if somebody connected one of their own before version 0.4, and whose Drive gets the files
+  onedrive: false, // the name of your account at Microsoft; the login itself is only in the memory of the browser
   where: 'ask', // where a download goes: ask, google, onedrive or computer
   smallest: 0, // smaller files than this many bytes stay on the computer
   fast: false, // whether large files for this computer come in several parts at once
   microsoft: { app: 'b2c6726d-29bd-4c21-8277-3461732e23f1', login: 'https://login.microsoftonline.com/common/oauth2/v2.0/', drive: 'https://graph.microsoft.com/v1.0/me/drive/' },
 };
-const SCOPE = 'Files.ReadWrite.AppFolder offline_access'; // only the folder Apps/Ferry
+const SCOPE = 'Files.ReadWrite.AppFolder offline_access openid profile'; // only the folder Apps/Ferry, and the name of the account
 
 export const settings = () => chrome.storage.local.get(DEFAULTS);
 export const change = (some) => chrome.storage.local.set(some);
 
+// Each of them works alone. For OneDrive the script at Google does the work, and without Google this computer, which has to be allowed to fetch files.
 export async function drives() {
   const { url, onedrive } = await settings();
-  return { google: !!url, onedrive: !!url && !!onedrive }; // the script does the work for OneDrive too
+  return { google: !!url, onedrive: !!onedrive && (!!url || await chrome.permissions.contains(EVERYWHERE)) };
 }
 
 export function size(bytes) {
@@ -37,7 +37,7 @@ export class Refused extends Error {
   }
 }
 
-// ---- Files for this computer that come in several parts at once
+// ---- Files that this computer fetches itself, large ones in several parts at once
 export const EVERYWHERE = { origins: ['*://*/*'] }; // Chrome has no smaller permission for this
 export const LARGE = 10 * 1024 ** 2;
 export const isFast = async () => (await settings()).fast && chrome.permissions.contains(EVERYWHERE);
@@ -45,7 +45,7 @@ export const isFast = async () => (await settings()).fast && chrome.permissions.
 // Talks to the page that nobody sees, and opens it first if need be. Only one can be open.
 export async function parts(message) {
   if (!(await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length) {
-    await chrome.offscreen.createDocument({ url: 'parts.html', reasons: ['WORKERS', 'BLOBS'], justification: 'Fetches a download in several parts at once and joins them.' }).catch(() => {});
+    await chrome.offscreen.createDocument({ url: 'parts.html', reasons: ['WORKERS', 'BLOBS'], justification: 'Fetches a download, in several parts at once if it is large, and saves it or hands it over to OneDrive.' }).catch(() => {});
   }
   return chrome.runtime.sendMessage(message);
 }
@@ -72,9 +72,8 @@ export async function ask(action, more = {}, { url, key } = {}) {
     answer = JSON.parse(text);
   } catch {
     if (shared) throw new Refused('Ferry needs your permission at Google again. Open the settings of Ferry and press “Connect again”', 'login');
-    throw new Refused('Google shows a page instead of the answer of the script. In the deployment, “Execute as” has to be “Me” and “Who has access” has to be “Anyone”');
+    throw new Refused('Google shows a page instead of the answer of the script');
   }
-  if (answer.kind === 'key') answer.error += '. Copy the line from the computer where Ferry works (“Copy the line” in the settings there, or “ferry setup --show”) and paste it in the settings here. If it is lost, delete the script property “key” in the Project Settings of your script, and connect again';
   if ('kind' in answer) throw new Refused(answer.error, answer.kind);
   return answer;
 }
@@ -95,10 +94,11 @@ export async function connectGoogle() {
     }
     await chrome.tabs.remove(id).catch(() => {});
   }
-  await use(shared, '', answer);
+  if (answer.version !== VERSION) throw new Refused('This script is from another version of Ferry');
+  await change({ url: shared, key: '', account: answer.account ?? '' });
 }
 
-// The shared script deletes what it knows about you and gives the permission back.
+// The script deletes what it knows about you and gives the permission back.
 export async function leaveGoogle() {
   const { url, shared } = await settings();
   if (url === shared) {
@@ -110,20 +110,6 @@ export async function leaveGoogle() {
   await chrome.storage.session.remove('sent');
   await chrome.alarms.clear('look');
   await chrome.action.setBadgeText({ text: '' });
-}
-
-async function use(url, key, { version, account = '' }) {
-  if (version !== VERSION) throw new Refused('This script is from another version of Ferry');
-  await change({ url, key, account });
-}
-
-// Takes the address of a script of your own, or the longer one with a key that another computer shows.
-export async function connect(text) {
-  const [url, given] = text.trim().split('#');
-  if (!SCRIPT.test(url)) throw new Refused('This is not the address of a web app. It looks like https://script.google.com/macros/s/.../exec');
-  const old = await settings();
-  const key = given || (old.url === url && old.key) || btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(32)))).replace(/\W/g, '');
-  await use(url, key, await ask('hello', {}, { url, key }));
 }
 
 // Hands a link over. Google goes on with it, also when this computer is off. The type is only for files whose size nobody knows:
@@ -142,10 +128,12 @@ export async function start(to, url, name, type) {
 // ---- OneDrive
 
 export async function signIn(interactive = true) {
-  const { microsoft } = await settings();
+  const { microsoft, onedrive } = await settings();
+  // You choose the account, also if the browser is signed in with another one. Later Ferry asks for the same one without a question.
+  const who = interactive ? { prompt: 'select_account' } : { prompt: 'none', ...(typeof onedrive === 'string' && { login_hint: onedrive }) };
   const verifier = code(crypto.getRandomValues(new Uint8Array(32))), redirect = chrome.identity.getRedirectURL();
   const challenge = code(new Uint8Array(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(verifier))));
-  const page = `${microsoft.login}authorize?${new URLSearchParams({ client_id: microsoft.app, response_type: 'code', redirect_uri: redirect, scope: SCOPE, code_challenge: challenge, code_challenge_method: 'S256', ...(!interactive && { prompt: 'none' }) })}`;
+  const page = `${microsoft.login}authorize?${new URLSearchParams({ client_id: microsoft.app, response_type: 'code', redirect_uri: redirect, scope: SCOPE, code_challenge: challenge, code_challenge_method: 'S256', ...who })}`;
   const back = await chrome.identity.launchWebAuthFlow({ url: page, interactive }).catch(() => null);
   const answer = new URL(back ?? 'about:blank').searchParams;
   if (!answer.get('code')) throw new Refused(interactive ? answer.get('error_description') || 'You are not signed in to Microsoft' : 'Your login at Microsoft has ended. Open the settings of Ferry and sign in again', 'drive');
@@ -168,11 +156,12 @@ async function token(form) {
   return answer;
 }
 
-async function keep(answer) {
-  const { login: old } = await chrome.storage.session.get('login');
-  const login = { access: answer.access_token, refresh: answer.refresh_token || old?.refresh, until: Date.now() + answer.expires_in * 1000 };
+async function keep({ access_token: access, refresh_token: refresh, expires_in: seconds, id_token: card }) {
+  const { login: old } = await chrome.storage.session.get('login'), { onedrive } = await settings();
+  const login = { access, refresh: refresh || old?.refresh, until: Date.now() + seconds * 1000 };
   await chrome.storage.session.set({ login });
-  await change({ onedrive: true });
+  const name = card && JSON.parse(atob(card.split('.')[1].replaceAll('-', '+').replaceAll('_', '/'))).preferred_username;
+  await change({ onedrive: name || onedrive || true });
   return login;
 }
 
@@ -200,7 +189,7 @@ async function inOneDrive(id) {
   });
 }
 
-async function openOneDrive({ name, folder, size: fileSize }) {
+export async function openOneDrive({ name, folder = '', size: fileSize }) {
   const path = [...folder.split('/').slice(1), name].map((part) => encodeURIComponent(part.replace(/["*:<>?\\|%]/g, '_').trim())).join('/'); // OneDrive makes %25 out of a %
   const item = { '@microsoft.graph.conflictBehavior': 'rename' }, open = (more) => graph(`special/approot:/${path}:/createUploadSession`, { item: { ...item, ...more } });
   const { uploadUrl } = await open({ fileSize }).catch((error) => {

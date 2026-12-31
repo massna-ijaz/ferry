@@ -182,7 +182,7 @@ class Microsoft(Server):
 
     def __init__(self):
         super().__init__()
-        self.files, self.sessions, self.trouble, self.puts, self.login = {}, {}, [], [], []
+        self.files, self.sessions, self.trouble, self.puts, self.login, self.who = {}, {}, [], [], [], "anna@example.com"
         self.access, self.refresh, self.space, self.personal, self.opened = "access-1", "refresh-1", 5 * 1024**3, True, []
 
     def answer(self, method: str, path: str, headers: Message, body: bytes):
@@ -190,7 +190,8 @@ class Microsoft(Server):
             return self.part(method, path, headers, body)
         if path.startswith("/login/authorize?"):
             self.page = {name: value[0] for name, value in parse_qs(path.partition("?")[2]).items()}
-            answer = "error=login_required&error_description=Nobody+is+signed+in" if self.login else "code=the-code"
+            unknown = self.page["prompt"] == "none" and self.page.get("login_hint") != self.who
+            answer = "error=login_required&error_description=Nobody+is+signed+in" if self.login or unknown else "code=the-code"
             return 302, [("Location", f"{self.page['redirect_uri']}?{answer}")], b""
         if path == "/login/devicecode":
             form = parse_qs(body.decode())
@@ -207,7 +208,8 @@ class Microsoft(Server):
                 return self.say(400, {"error": "invalid_grant", "error_description": "AADSTS2: The token has ended."})
             number = int(self.access[-1]) + 1
             self.access, self.refresh = f"access-{number}", f"refresh-{number}"
-            return self.say(200, {"access_token": self.access, "refresh_token": self.refresh, "expires_in": 3600})
+            card = base64.urlsafe_b64encode(json.dumps({"preferred_username": self.who, "name": "Änna"}, ensure_ascii=False).encode()).decode().rstrip("=")
+            return self.say(200, {"access_token": self.access, "refresh_token": self.refresh, "expires_in": 3600, "id_token": f"e30.{card}.x"})
         if headers["Authorization"] != f"Bearer {self.access}":
             return self.say(401, {"error": {"code": "InvalidAuthenticationToken", "message": "Access token is empty."}})
         if method == "GET":

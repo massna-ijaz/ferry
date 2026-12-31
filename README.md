@@ -72,9 +72,11 @@ Click a download button, as always. The extension asks where the file should go:
 
 1. [Download this repository](https://github.com/massna-ijaz/ferry/archive/refs/heads/main.zip) and unpack it.
 2. Open `chrome://extensions`, or `edge://extensions` in Microsoft Edge, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
-3. The settings open. Press “Connect Google” and give your permission.
+3. The settings open. Press “Connect Google” or “Sign in to Microsoft”, or both, and give your permission.
 
-That is all. There is nothing to paste, and Python is not needed. If you want files in OneDrive too, sign in to Microsoft there. Small files can stay on the computer: choose 10 or 100 MB as the limit.
+That is all. There is nothing to paste, and Python is not needed. Small files can stay on the computer: choose 10 or 100 MB as the limit.
+
+OneDrive needs no Google account. Without one, this computer fetches each file and hands it over to OneDrive, so the browser has to stay open, and the file uses your internet connection twice. If you connect Google too, Google does that work, also while your computer is off. You choose the Microsoft account yourself, also if your browser is signed in with another one.
 
 The icon of Ferry shows your newest two files, and “View all downloads” those of the last week, in the drives and on this computer. Downloads to the computer can be paused, resumed and cancelled there. You can also paste a link and choose where that file should go.
 
@@ -84,7 +86,7 @@ All files for the computer go to the folder for downloads that is set in Chrome.
 
 Download managers such as IDM and FDM can take a download before Ferry sees it. The settings show the ones that Chrome has, with a button to turn each of them off and on again.
 
-The button uses a script that I have published. Google runs it in your own account and shows me neither your links nor your files. If you prefer the script that you pasted yourself, open “For developers” in the settings and paste the line that `ferry setup --show` prints. The other way round, press “Copy the line” there and run `ferry setup LINE`.
+The button uses a script that I have published. Google runs it in your own account and shows me neither your links nor your files.
 
 ## Use it in Python
 
@@ -122,13 +124,13 @@ If the file on the site changes on the way, Ferry stops and does not mix the two
 
 ### Does the file use my internet connection?
 
-No. Your computer sends the link and asks about once a minute how far the file is.
+No. Your computer sends the link and asks about once a minute how far the file is. There is one exception: an extension that is signed in to Microsoft but not connected to Google fetches the file itself and hands it over to OneDrive.
 
 ### Google says that it has not verified this app. Is that a problem?
 
-After `ferry setup`, the app is the script that you have just pasted. Behind “Connect Google” it is mine: the same script with [a few lines for more than one user](https://github.com/massna-ijaz/ferry/tree/main/shared). Both run in your own account, and you can read all of it in [Ferry.gs](https://github.com/massna-ijaz/ferry/blob/main/src/ferry/Ferry.gs). Choose Advanced and then “Go to Ferry”.
+After `ferry setup`, the app is the script that you have just pasted. Behind “Connect Google” it is mine, which does the same for more than one user. Both run in your own account. Choose Advanced and then “Go to Ferry”.
 
-Until Google has checked my script, only 100 people can connect with the button. A script of your own has no such limit.
+Until Google has checked my script, only 100 people can connect with the button. The script of `ferry setup` has no such limit.
 
 ### Can the script see my other files in Google Drive?
 
@@ -154,7 +156,7 @@ In my own Chrome on Windows, I connected the extension with “Connect Google”
 
 The automatic tests use the extension in Chrome on Windows and in Microsoft Edge on Linux, with stand-ins for the sites, Google and Microsoft. The faster downloads to this computer also brought a file of 79 MB from PyPI, in Chrome on Linux.
 
-Two things are still open. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. And so far only I have used “Connect Google”, with the account that owns the script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
+Three things are still open. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. The same goes for OneDrive without Google in the extension. And so far only I have used “Connect Google”, with the account that owns the script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
 
 ### What else can do this?
 
@@ -168,4 +170,4 @@ Ferry is for people who want nothing between them and Google.
 
 [Massna Ijaz](https://massnaijaz.xyz) is a machine learning and deep learning engineer from Pakistan. He also wrote [Kasauti](https://massnaijaz.xyz/kasauti/), which finds hallucinations in RAG answers, [Fehrist](https://massnaijaz.xyz/fehrist/), which searches the text inside Notion pages, [Baaz](https://massnaijaz.xyz/baaz/), which names the place in a satellite picture, and [Braid](https://massnaijaz.xyz/braid/), which joins several neural networks into one classifier. You can find him on [GitHub](https://github.com/massna-ijaz) and [LinkedIn](https://www.linkedin.com/in/massna-ijaz-ba7278398/).
 
-Ferry is not made by Google, Microsoft, Hugging Face or Kaggle. It has the MIT license.
+Ferry is not made by Google, Microsoft, Hugging Face or Kaggle. You may use it free of charge. The code is mine: before you copy, change or publish any of it, please ask for my permission, as the [license](https://github.com/massna-ijaz/ferry/blob/main/LICENSE) says.

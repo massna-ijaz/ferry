@@ -97,10 +97,6 @@ progress.bits::-webkit-progress-value { background: none; }
 .setup .say:empty { margin: 0; }
 .setup .hint { margin-top: 14px; max-width: 62ch; font-size: 15px; color: var(--soft); }
 .setup .hint ol { gap: 3px; margin: 4px 0 0; }
-.setup details { padding: 22px 0; border-top: 1px solid var(--line); }
-.setup summary { cursor: pointer; font-weight: 650; }
-.setup summary + p { margin-top: 12px; }
-#share { margin-top: 16px; }
 .setup select { width: auto; padding-right: 2em; }
 .setup .places { margin-top: 14px; }
 .setup .places label { grid-template-columns: auto 1fr; column-gap: 13px; }

@@ -1,4 +1,4 @@
-import { EVERYWHERE, change, connect, connectGoogle, drives, isFast, leaveGoogle, settings, signIn, signOut } from './ferry.js';
+import { EVERYWHERE, Refused, change, connectGoogle, drives, isFast, leaveGoogle, settings, signIn, signOut } from './ferry.js';
 
 const WORKS = 'It works. Start a download, and Ferry asks where it should go.';
 const at = (id) => document.getElementById(id);
@@ -10,16 +10,17 @@ async function show() {
   at('allow').textContent = url === shared ? 'Connect again' : 'Connect Google';
   at('allow').className = url === shared ? 'plain' : 'main';
   at('leave').hidden = !ready.google;
-  at('who').textContent = ready.google ? `Your files go to the folder “Ferry” in the Drive ${account ? `of ${account}` : 'of your script'}.`
+  at('who').textContent = ready.google ? `Your files go to the folder “Ferry” in the Drive${account && ` of ${account}`}.`
     : 'Google fetches your files, so Ferry needs your permission there. When you choose a drive for a download, Ferry gives its link and its name to a script in your Google account. The script sees only the files that it puts into your Drive itself.';
   at('onedrive').hidden = !ready.onedrive;
-  at('where').textContent = ready.onedrive ? 'Files can also go to the folder “Apps/Ferry” in your OneDrive.'
-    : 'Only if you want files there too. Google fetches them and hands them over, so connect Google first. Ferry may use only its own folder.';
-  at('microsoft').disabled = !ready.google;
-  at('microsoft').textContent = ready.onedrive ? 'Sign in again' : 'Sign in to Microsoft';
+  at('where').textContent = (ready.onedrive ? `Files can go to the folder “Apps/Ferry” in ${typeof onedrive === 'string' ? `the OneDrive of ${onedrive}` : 'your OneDrive'}. `
+    : 'You can choose any Microsoft account, also another one than in this browser. Ferry may use only its own folder there. ')
+    + (ready.google ? 'Google fetches the files and hands them over, also when your computer is off.'
+      : 'Without Google, this computer fetches each file and hands it over. So the browser has to stay open, and the file uses your internet connection twice. If you connect Google too, Google does that work.');
+  at('allowed').hidden = ready.google || ready.onedrive;
+  at('microsoft').textContent = ready.onedrive ? 'Use another account' : 'Sign in to Microsoft';
   at('microsoft').className = ready.onedrive ? 'plain' : 'main';
   at('out').hidden = !onedrive;
-  at('share').hidden = !url || url === shared;
   for (const place of at('places').querySelectorAll('input')) {
     place.checked = place.value === where;
     place.disabled = !(place.value === 'onedrive' ? ready.onedrive : ready.google);
@@ -47,27 +48,12 @@ async function run(button, say, work, done) {
   await show();
 }
 
-async function copy(button, text) {
-  const name = button.textContent;
-  await navigator.clipboard.writeText(text);
-  button.textContent = 'Copied';
-  setTimeout(() => { button.textContent = name; }, 2000);
-}
-
-for (const button of document.querySelectorAll('[data-copy]')) {
-  button.addEventListener('click', async () => copy(button, await (await fetch(button.dataset.copy)).text()));
-}
-at('line').addEventListener('click', async () => {
-  const { url, key } = await settings();
-  copy(at('line'), `${url}#${key}`);
-});
-at('connect').addEventListener('submit', (event) => {
-  event.preventDefault();
-  run(event.submitter, at('tried'), () => connect(at('url').value), WORKS);
-});
 at('allow').addEventListener('click', () => run(at('allow'), at('said'), connectGoogle, WORKS));
 at('leave').addEventListener('click', () => run(at('leave'), at('said'), leaveGoogle, 'Ferry is disconnected. Your files stay in your Drive.'));
-at('microsoft').addEventListener('click', () => run(at('microsoft'), at('told'), () => signIn(), 'You are signed in.'));
+at('microsoft').addEventListener('click', () => run(at('microsoft'), at('told'), async () => {
+  if (at('google').hidden && !(await chrome.permissions.request(EVERYWHERE))) throw new Refused('Without this permission Ferry cannot fetch files for OneDrive. Connect Google instead, which needs no such permission');
+  await signIn();
+}, 'You are signed in.'));
 at('out').addEventListener('click', () => run(at('out'), at('told'), signOut, 'You are signed out.'));
 at('change').addEventListener('click', () => chrome.tabs.create({ url: 'chrome://settings/downloads' }));
 at('open').addEventListener('click', () => chrome.downloads.showDefaultFolder());

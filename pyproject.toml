@@ -8,7 +8,7 @@ dynamic = ["version"]
 description = "Save files from a URL straight to Google Drive or OneDrive in Python, without downloading them: large files, Hugging Face models and datasets, resumable, with checksums. By Massna Ijaz."
 readme = "README.md"
 requires-python = ">=3.11"
-license = "MIT"
+license = "LicenseRef-Proprietary"
 license-files = ["LICENSE"]
 authors = [{ name = "Massna Ijaz" }]
 keywords = ["google-drive", "url-to-google-drive", "save-to-google-drive", "onedrive", "remote-upload", "large-files", "resumable-upload", "google-apps-script", "hugging-face", "kaggle", "chrome-extension", "cli"]
@@ -41,6 +41,9 @@ ferry = "ferry.cli:main"
 
 [tool.hatch.version]
 path = "src/ferry/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+exclude = ["/extension", "/shared", "/assets", "/.github", "/tests/*extension*"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/ferry"]

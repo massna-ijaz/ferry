@@ -1,8 +1,9 @@
 // Catches each download, asks where it should go or sends it there at once, and tells you when it has arrived in your drive.
-import { LARGE, NAMES, Refused, ask, change, drives, isFast, parts, settings, start } from './ferry.js';
+import { EVERYWHERE, LARGE, NAMES, Refused, ask, change, drives, isFast, openOneDrive, parts, settings, start } from './ferry.js';
 
 const waiting = new Map(); // the downloads that wait for an answer, with the function that lets each one go on
 const joined = new Map(); // the files that came in parts, with their names, until Chrome asks for them
+const wished = new Map(); // the links that somebody pasted, with the drive for each one
 
 // A server at Google cannot reach files that exist only in this browser, on this computer or in this network.
 const PRIVATE = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3[01])\.|\[|[^.]+$)|\.(local|internal|lan|home)$/i;
@@ -11,11 +12,12 @@ const PRIVATE = /^(localhost|127\.|10\.|192\.168\.|169\.254\.|172\.(1[6-9]|2\d|3
 const sizeOf = ({ totalBytes }) => (totalBytes > 0 ? totalBytes : -1);
 
 async function placeOf(item) {
+  if (wished.has(item.url)) return wished.get(item.url);
   if (item.byExtensionId || item.incognito || !/^https?:/.test(item.finalUrl || item.url)) return 'computer';
   if (PRIVATE.test(new URL(item.finalUrl || item.url).hostname)) return 'computer';
   const { where, smallest } = await settings(), ready = await drives(), size = sizeOf(item);
-  if (!ready.google || (size >= 0 && size < smallest)) return 'computer';
-  return where === 'onedrive' && !ready.onedrive ? 'ask' : where;
+  if ((!ready.google && !ready.onedrive) || (size >= 0 && size < smallest)) return 'computer';
+  return ready[where] === false ? 'ask' : where;
 }
 
 chrome.downloads.onDeterminingFilename.addListener((item, suggest) => {
@@ -39,9 +41,9 @@ async function catchDownload(item, suggest) {
   await chrome.storage.session.set({ [`ask:${item.id}`]: question });
   if (to === 'ask') return askAbout(item.id);
   try {
-    const { done, link } = await toDrive(item.id, to);
+    const { done, link, here } = await toDrive(item.id, to);
     if (done) notify(link, `${question.name} is in ${NAMES[to]} already`, 'Click here to open it.');
-    else notify('', `${question.name} goes to ${NAMES[to]}`, 'Google fetches it for you. The icon of Ferry shows how far it is.');
+    else notify('', `${question.name} goes to ${NAMES[to]}`, `${here ? 'Leave the browser open until it is there.' : 'Google fetches it for you.'} The icon of Ferry shows how far it is.`);
   } catch (error) {
     await toComputer(item.id);
     notify('', `${question.name} stays on this computer`, error.message.replace(/^./, (letter) => letter.toUpperCase()).replace(/\.?$/, '.'));
@@ -124,11 +126,18 @@ async function toDrive(id, to) {
   const { [`ask:${id}`]: question } = await chrome.storage.session.get(`ask:${id}`);
   if (!question) throw new Refused('This download has ended already');
   const [now = {}] = await chrome.downloads.search({ id }); // a small file may be complete by now, and then its size is known
-  const job = await hand(to, { ...question, size: Math.max(question.size, sizeOf(now)) });
+  const file = { ...question, size: Math.max(question.size, sizeOf(now)) }, { google } = await drives(), job = await (google ? hand : carry)(to, file);
   await chrome.storage.session.remove(`ask:${id}`);
   await drop(id);
-  await watch();
+  if (google) await watch();
   return job;
+}
+
+// Without Google, this computer fetches the file and hands it over to OneDrive.
+async function carry(to, { name, size, type, urls }) {
+  const { id, why } = await parts({ part: 'begin', to, name, size, type, source: urls[0], url: urls.at(-1), whole: size < LARGE });
+  if (!id) throw new Refused(why, 'source');
+  return { id, here: true };
 }
 
 // Tries the link that was clicked, and then the one that it led to. The size shows whether the site gives Google the same file.
@@ -185,13 +194,14 @@ chrome.downloads.onChanged.addListener(async ({ id, state }) => {
   if (!state || state.current === 'in_progress') return;
   const [item] = await chrome.downloads.search({ id });
   joined.delete(item?.url);
+  wished.delete(item?.url);
   await chrome.storage.session.remove(`alone:${id}`);
   if (item?.url.startsWith(`blob:${self.origin}/`)) await parts({ part: 'saved', url: item.url, error: item.error });
 });
 
 // Goes on with the files that were not complete when Chrome was closed.
 async function goOn() {
-  if (await isFast()) await parts({ part: 'look' }).catch(() => {});
+  if (await chrome.permissions.contains(EVERYWHERE)) await parts({ part: 'look' }).catch(() => {});
 }
 chrome.runtime.onStartup.addListener(goOn);
 chrome.runtime.onInstalled.addListener(goOn);
@@ -207,7 +217,10 @@ const actions = {
   computer: ({ id }) => toComputer(id),
   drive: ({ id, to }) => toDrive(id, to),
   link: async ({ to, url }) => {
-    if (to === 'computer') return chrome.downloads.download({ url });
+    if (to === 'computer' || !(await drives()).google) { // the browser finds out the name and the size, and then this is like every other download
+      if (to !== 'computer') wished.set(new URL(url).href, to);
+      return chrome.downloads.download({ url });
+    }
     const job = await start(to, url);
     await watch();
     return job;
@@ -217,6 +230,8 @@ const actions = {
     joined.set(url, name);
     return chrome.downloads.download({ url });
   },
+  session: (file) => openOneDrive(file),
+  arrived: async ({ name, link, error }) => notify(link ?? '', error ? `${name} did not arrive` : `${name} is in OneDrive`, error ? `Click the icon of Ferry to go on. The reason: ${error}.` : 'Click here to open it.'),
   cancel: async ({ id }) => {
     await ask('cancel', { id });
     return look();

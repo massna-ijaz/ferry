@@ -71,12 +71,12 @@ function speedOf(id, bytes) {
   return passed > 900 ? `, ${size(Math.round((1000 * (bytes - before)) / passed))} a second` : '';
 }
 
-// One that is not complete. `act` gives the function behind a button.
-function onItsWay({ id, name, time, got, all, state, error, lines }, act) {
-  const far = all > 0 ? `${partOf(got, all)}% of ${size(all)}` : size(got), going = state === 'running';
+// One that is not complete. `act` gives the function behind a button, and `way` says where the file goes if not to this computer.
+function onItsWay({ id, name, time, got, all, state, error, lines, way = '' }, act) {
+  const far = (all > 0 ? `${partOf(got, all)}% of ${size(all)}` : size(got)) + way, going = state === 'running';
   return {
     id, name, open: true, time, part: partOf(got, all),
-    state: going ? far + (lines > 1 ? ` in ${lines} parts` : '') + speedOf(id, got) : error ? `Stopped at ${far}: ${error}` : `Paused at ${far}`,
+    state: going ? far + (lines > 1 ? ` in ${lines} parts` : '') + speedOf(id + way, got) : error ? `Stopped at ${far}: ${error}` : `Paused at ${far}`,
     actions: { [going ? 'Pause' : 'Resume']: act(going ? 'pause' : 'resume', id), Cancel: act('cancel', id) },
   };
 }
@@ -91,12 +91,15 @@ function draft({ size: all, parts: some = [] }) {
   return `linear-gradient(90deg, ${colors.join(', ')}, var(--line) ${end}%)`;
 }
 
-// The page that brings large files in several parts at once writes down how far they are.
+// The page that fetches files writes down how far they are. On the way to OneDrive, each file is fetched first and then handed over.
 function readPieces() {
   const act = (part, id) => () => parts({ part, id }).then(look);
   return Object.entries(localStorage).filter(([key]) => key.startsWith('part:')).map(([, text]) => {
-    const job = JSON.parse(text), row = onItsWay({ ...job, all: job.size }, act);
-    return job.state === 'complete' ? { ...row, state: 'The browser puts it into your folder', actions: {} } : { ...row, bits: draft(job) };
+    const job = JSON.parse(text), { id, name, time, to, state, size: all } = job;
+    if (state === 'sent') return { id, name, open: false, time, state: `${size(all)} in ${NAMES[to]}`, actions: { Open: job.link } };
+    if (state === 'complete' && !to) return { ...onItsWay({ ...job, all }, act), state: 'The browser puts it into your folder', actions: {} };
+    if (job.session || state === 'sending') return onItsWay({ ...job, all, got: job.up, state: state === 'sending' ? 'running' : state, lines: 0, way: ` handed over to ${NAMES[to]}` }, act);
+    return { ...onItsWay({ ...job, all, way: to ? ` fetched for ${NAMES[to]}` : '' }, act), bits: draft(job) };
   });
 }
 
@@ -119,10 +122,10 @@ more.addEventListener('click', () => {
   draw();
 });
 
-const ready = await drives();
-rule.hidden = form.hidden = !ready.google;
-connect.hidden = ready.google;
-if (ready.google) {
+const ready = await drives(), any = ready.google || ready.onedrive;
+rule.hidden = form.hidden = !any;
+connect.hidden = any;
+if (any) {
   const places = [...Object.keys(ready).filter((drive) => ready[drive]), 'computer'];
   for (const list of [where, to]) list.append(...places.map((place) => make('option', { value: place, textContent: NAMES[place] })));
   where.value = (await settings()).where;

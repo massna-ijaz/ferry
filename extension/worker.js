@@ -1,4 +1,4 @@
-// Brings one file to this computer in several parts at once. Each part is a file of its own among the private files of the extension,
+// Fetches one file, in several parts at once if it is large. Each part is a file of its own among the private files of the extension,
 // so its length says how much of it is there, also after a break.
 const LINES = 8, MB = 1024 ** 2, QUIET = 30000; // a connection without news for 30 seconds is dead
 
@@ -98,14 +98,60 @@ onmessage = async ({ data: job }) => {
     return job.url !== old;
   }
 
-  job.parts ??= Array.from({ length: LINES }, (_, i) => ({ from: Math.floor((job.size * i) / LINES), end: Math.floor((job.size * (i + 1)) / LINES), got: 0 }));
-  const clock = setInterval(tell, 1000);
-  try {
+  async function divided() {
+    job.parts ??= Array.from({ length: LINES }, (_, i) => ({ from: Math.floor((job.size * i) / LINES), end: Math.floor((job.size * (i + 1)) / LINES), got: 0 }));
     // Two kinds of connections, with the cookies of the site and without, because Chrome opens at most six of a kind to one site, and only one with HTTP/2.
     const first = line('include');
     await Promise.race([sure, first]);
-    tell();
     await Promise.all([first, ...Array.from({ length: LINES - 1 }, (_, i) => line(i % 2 ? 'include' : 'omit'))]);
+  }
+
+  // Small files, and those of a site that sends no parts. After a break it begins again.
+  async function whole() {
+    job.whole = true;
+    if (job.parts?.[0].got === job.size) return;
+    for (let tries = 0; ; tries += 1) {
+      const file = await open(folder, { from: 0 }), part = { from: 0, end: 0, got: 0 }, stop = new AbortController();
+      let clock;
+      const wait = () => { clearTimeout(clock); clock = setTimeout(() => stop.abort(), QUIET); };
+      job.parts = [part];
+      try {
+        file.truncate(0);
+        wait();
+        const answer = await fetch(job.source, { cache: 'no-store', credentials: 'include', signal: stop.signal }), length = Number(answer.headers.get('Content-Length') ?? job.size);
+        if (!answer.ok) throw new Refused(`the site answers with the error ${answer.status}`);
+        // The size, or else the type, says whether this is the file that the browser was about to download.
+        if (job.size < 0 ? job.type && !answer.headers.get('Content-Type')?.startsWith(job.type) : !answer.headers.has('Content-Encoding') && length !== job.size) throw new Refused('the site gives this file only to the browser itself');
+        good();
+        for (const reader = answer.body.getReader(); ;) {
+          const { done, value } = await reader.read();
+          if (done) break;
+          file.write(value, { at: part.got });
+          part.end = part.got += value.length;
+          wait();
+        }
+        if (job.size >= 0 && part.got !== job.size) throw new Error('the connection broke');
+        job.size = part.got;
+        return;
+      } catch (error) {
+        if (error instanceof Refused || error.name === 'QuotaExceededError' || tries > 3) throw error;
+        await sleep(1000 * 2 ** tries);
+      } finally {
+        clearTimeout(clock);
+        file.close();
+      }
+    }
+  }
+
+  const clock = setInterval(tell, 1000);
+  try {
+    const work = job.whole ? whole() : divided().catch((error) => {
+      if (!job.to || job.tag) throw error;
+      return whole(); // the browser would fetch it like this too, but only for this computer
+    });
+    await Promise.race([sure, work]);
+    tell();
+    await work;
     tell({ state: 'complete' });
   } catch (error) {
     tell({ state: 'stopped', error: error.name === 'QuotaExceededError' ? 'this computer has too little space left' : error instanceof Refused ? error.message : 'the connection broke' });

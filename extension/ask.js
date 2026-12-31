@@ -16,6 +16,7 @@ if (question) {
 }
 
 if (question?.size >= LARGE && await isFast()) buttons[0].querySelector('small').textContent = 'In eight parts at once, over your internet connection';
+if (!ready.google) buttons[2].querySelector('small').textContent = 'This computer hands it over, so leave the browser open';
 for (const button of buttons) {
   const { to } = button.dataset;
   button.disabled = !question;
@@ -41,7 +42,7 @@ async function choose(to) {
     return buttons[0].focus();
   }
   document.body.dataset.state = 'there';
-  tell(value.done ? `It is in ${NAMES[to]} already.` : `On its way to ${NAMES[to]}. You can close this window, and even turn the computer off.${always.checked ? ' The next downloads go there too. To change that, click the icon of Ferry.' : ''}`);
+  tell(value.done ? `It is in ${NAMES[to]} already.` : `On its way to ${NAMES[to]}. You can close this window, ${value.here ? 'but leave the browser open' : 'and even turn the computer off'}.${always.checked ? ' The next downloads go there too. To change that, click the icon of Ferry.' : ''}`);
   setTimeout(close, 5000);
 }
 

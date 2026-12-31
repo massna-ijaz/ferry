@@ -18,11 +18,6 @@ HERE = Path(__file__).parent
 EXTENSION = HERE.parent / "extension"
 
 
-def test_carries_the_same_script():
-    for name in ("Ferry.gs", "appsscript.json"):
-        assert (EXTENSION / name).read_bytes() == (HERE.parent / "src" / "ferry" / name).read_bytes(), f"copy {name} to the extension"
-
-
 class Chrome:
     def __init__(self, program: str, origin: str, *more: str):
         self.process = subprocess.Popen(
@@ -233,6 +228,8 @@ def test_onedrive(ready, link, microsoft, google, site):
     ready.step("wait", "setup.html", "return document.getElementById('google').hidden === false")
     ready.step("run", "setup.html", "document.getElementById('microsoft').click()")
     ready.step("wait", "setup.html", "return document.getElementById('told').textContent === 'You are signed in.'")
+    assert microsoft.page["prompt"] == "select_account"  # the browser may be signed in with another one
+    ready.step("wait", "setup.html", "return document.getElementById('where').textContent.includes('in the OneDrive of anna@example.com. Google fetches')")
     ready.click(link)
     ready.choose("onedrive")
     ready.says("On its way to OneDrive")
@@ -255,6 +252,7 @@ def test_onedrive(ready, link, microsoft, google, site):
     send = "const { start } = await import('./ferry.js'); return start('onedrive', %s).then((job) => job.name, (error) => error.message)"
     ready.step("run", "background.js", "await chrome.storage.session.remove('login')")
     assert ready.step("run", "popup.html", send % json.dumps(link.replace("big", "c"))) == "c.zip"
+    assert (microsoft.page["prompt"], microsoft.page["login_hint"]) == ("none", "anna@example.com")
     ready.step("run", "background.js", "await chrome.storage.session.remove('login')")
     microsoft.login = ["login_required"]
     assert ready.step("run", "popup.html", send % json.dumps(link)) == "Your login at Microsoft has ended. Open the settings of Ferry and sign in again"
@@ -429,7 +427,7 @@ def test_connecting_google(chrome, shared, link, site, drive):
     """What somebody does who has never seen a script: one button, sign in, allow."""
     chrome.store(shared=shared.at + "/exec")
     chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
-    chrome.step("wait", "setup.html", "return document.getElementById('allow').textContent === 'Connect Google' && document.getElementById('microsoft').disabled")
+    chrome.step("wait", "setup.html", "return document.getElementById('allow').textContent === 'Connect Google' && !!document.getElementById('version').textContent")
 
     chrome.step("run", "setup.html", "document.getElementById('allow').click()")
     chrome.step("wait", "/signin", "return !!document.querySelector('button')")
@@ -445,7 +443,7 @@ def test_connecting_google(chrome, shared, link, site, drive):
         chrome.step("run", "background.js", "await new Promise((done) => setTimeout(done, 300))")
     chrome.step("wait", "setup.html", "return document.getElementById('who').textContent === 'Your files go to the folder “Ferry” in the Drive of anna@example.com.'")
     chrome.step("gone", "/exec")
-    assert chrome.step("run", "setup.html", "return [document.getElementById('google').hidden, document.getElementById('share').hidden, document.getElementById('allow').textContent]") == [False, True, "Connect again"]
+    assert chrome.step("run", "setup.html", "return [document.getElementById('google').hidden, document.getElementById('allow').textContent]") == [False, "Connect again"]
 
     chrome.click(link)
     chrome.choose("google")
@@ -492,19 +490,6 @@ def test_signed_out_of_google(chrome, shared):
     chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
     kind, message = chrome.step("run", "setup.html", code)
     assert kind == "retry" and "signed in to Google" in message
-
-
-def test_connecting_a_script_of_your_own(chrome, google):
-    chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
-    chrome.step("wait", "setup.html", "return !!document.getElementById('microsoft') && document.getElementById('onedrive').hidden")
-    code = "document.getElementById('url').value = 'https://example.com/'; document.querySelector('#connect button').click()"
-    chrome.step("wait", "setup.html", f"const said = document.getElementById('tried'); if (!said.textContent) {{ {code} }} return said.textContent.startsWith('This is not')")
-    # The real address is checked in the tests of the Python side. Here the script is a stand-in, so its address has to be let in.
-    code = f"const {{ ask }} = await import('./ferry.js'); return ask('hello', {{}}, {{ url: '{google.at}/exec', key: 'new' }})"
-    assert chrome.step("run", "setup.html", code) == {"version": 1, "account": "the-owner@example.com"}
-    code = f"const {{ ask }} = await import('./ferry.js'); return ask('list', {{}}, {{ url: '{google.at}/exec', key: 'other' }}).catch((error) => [error.kind, error.message])"
-    kind, message = chrome.step("run", "setup.html", code)
-    assert kind == "key" and "delete the script property “key”" in message
 
 
 # ---- Large files for this computer, in several parts at once
@@ -643,6 +628,7 @@ def test_cancel_parts(chrome, link, site, big):
 @in_parts
 def test_leaves_no_parts(chrome, link, site, big):
     """The page that does the work closes one second after the last file, but not before the parts are deleted."""
+    chrome.step("wait", "background.js", ALONE)
     chrome.step("run", "setup.html", "await (await navigator.storage.getDirectory()).getDirectoryHandle('old', { create: true })")  # the browser was closed too early
     site.speed = 4_000_000
     chrome.click(link)
@@ -697,3 +683,75 @@ def test_chrome_alone_if_there_is_little_space(chrome, link, site, big):
     chrome.click(link)
     chrome.step("wait", "popup.html", "return document.querySelector('.why')?.textContent === 'In one part: the drive of the browser has too little space left for the parts.'")
     assert chrome.saved("big.zip") == big and asked(site) == []
+
+
+# ---- OneDrive for somebody who has no Google account
+FILES = "return [...document.querySelectorAll('#files li')].map((one) => one.innerText.replace(/\\s+/g, ' '))"
+
+
+@pytest.fixture
+def alone(chrome, microsoft):
+    chrome.store(fast=False, microsoft={"app": "the-app", "login": microsoft.at + "/login/", "drive": microsoft.at + "/drive/"})
+    chrome.step("wait", "setup.html", "return !!document.getElementById('version')?.textContent")  # its buttons work now
+    chrome.step("run", "setup.html", "document.getElementById('microsoft').click()")
+    chrome.step("wait", "setup.html", "return document.getElementById('where').textContent.includes('in the OneDrive of anna@example.com. Without Google')")
+    chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
+    return chrome
+
+
+@in_parts
+def test_onedrive_without_google(alone, link, site, big, microsoft):
+    site.speed = 1_500_000
+    alone.click(link)
+    alone.choose("onedrive")
+    alone.says("On its way to OneDrive. You can close this window, but leave the browser open.")
+    alone.step("wait", "popup.html", f"return {ROW}?.includes('% of 38.1 MB fetched for OneDrive in 8 parts')")
+    alone.step("wait", "popup.html", f"return {ROW} === 'big.zip 38.1 MB in OneDrive Open'")
+    assert [(file["path"], file["sha256"]) for file in microsoft.files.values()] == [("big.zip", hashlib.sha256(big).hexdigest())]
+    assert alone.step("run", "background.js", "return Object.keys(await chrome.notifications.getAll())") == ["https://onedrive.live.com/M!0"]
+    alone.step("wait", "background.js", ALONE)
+    assert alone.items() == [] and alone.step("files") == [] and len(alone.step("run", "setup.html", LEFT)) == 1  # the line in the list
+
+
+@in_parts
+def test_every_file_for_onedrive_without_google(alone, link, site, big, microsoft):
+    site.parts = False
+    site.files["/small.zip"] = DATA
+    alone.store(where="onedrive")
+    for name in ("big.zip", "small.zip"):
+        alone.click(link.replace("big.zip", name))
+        alone.step("wait", "popup.html", f"return {ROW}?.startsWith('{name} ') && {ROW}.endsWith(' in OneDrive Open')")
+    code = f"document.getElementById('url').value = {json.dumps(link.replace('big', 'small'))}; document.getElementById('to').value = 'onedrive'; document.querySelector('.new button').click()"
+    alone.step("run", "popup.html", code)
+    alone.step("wait", "popup.html", "return document.getElementById('more').textContent === 'View all 3 downloads'")
+    alone.step("wait", "background.js", ALONE)
+    assert [(file["name"], file["size"]) for file in microsoft.files.values()] == [("big.zip", len(big)), ("small.zip", len(DATA)), ("small.zip", len(DATA))]
+    assert alone.items() == []
+
+
+@in_parts
+def test_trouble_with_onedrive(alone, link, site, microsoft):
+    microsoft.space = 1000
+    alone.click(link)
+    alone.choose("onedrive")
+    alone.step("wait", "popup.html", f"return {ROW} === 'big.zip Stopped at 100% of 1.43 MB fetched for OneDrive: Your OneDrive has less space left than the file needs Resume Cancel'")
+    microsoft.space = 10**9
+    microsoft.trouble = [(503, [], b""), (500, [], b"")]
+    alone.step("run", "popup.html", "document.querySelector('#files button').click()")
+    alone.step("wait", "popup.html", f"return {ROW} === 'big.zip 1.43 MB in OneDrive Open'", time=30000)
+    assert [file["sha256"] for file in microsoft.files.values()] == [SHA]
+
+
+@in_parts
+def test_onedrive_goes_on_after_the_browser_was_closed(alone, link, site, big, microsoft):
+    alone.click(link)
+    alone.choose("onedrive")
+    alone.step("wait", "setup.html", "return JSON.parse(Object.values(localStorage)[0] ?? null)?.up > 10000000")
+    microsoft.trouble = [(503, [], b"")] * 9
+    alone.step("run", "background.js", "await chrome.offscreen.closeDocument()")
+    microsoft.trouble.clear()
+    before, sent = len(site.asked), len(microsoft.puts)
+    alone.step("run", "background.js", "await chrome.runtime.sendMessage({ part: 'look' }).catch(() => {}); await chrome.offscreen.createDocument({ url: 'parts.html', reasons: ['BLOBS'], justification: 'a test' }).catch(() => {})")
+    alone.step("wait", "popup.html", f"return {ROW} === 'big.zip 38.1 MB in OneDrive Open'")
+    assert len(site.asked) == before and microsoft.puts[sent][0] >= 10_000_000  # only what was missing
+    assert [file["sha256"] for file in microsoft.files.values()] == [hashlib.sha256(big).hexdigest()]
