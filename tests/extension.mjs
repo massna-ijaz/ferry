@@ -59,7 +59,7 @@ const call = (method, params = {}, sessionId) => new Promise((good, bad) => {
   browser.stdio[3].write(`${JSON.stringify({ id: number, method, params, sessionId })}\0`);
 });
 const sleep = (time) => new Promise((done) => { setTimeout(done, time); });
-async function until(what, name, time = 15000) {
+async function until(what, name, time = 30000) {
   for (const end = Date.now() + time; Date.now() < end; await sleep(80)) {
     const value = await what();
     if (value) return value;
@@ -101,7 +101,7 @@ const steps = {
   complaints: () => complaints,
 };
 await call('Target.setDiscoverTargets', { discover: true });
-await until(() => run('background.js', "return typeof chrome === 'object' && !!chrome.storage"), 'the background script');
+await until(() => run('background.js', "return typeof chrome === 'object' && !!chrome.storage", 90000), 'the background script', 90000); // Windows at GitHub sometimes needs more than 15 seconds to start Chrome
 console.log('ready');
 for await (const line of createInterface({ input: process.stdin })) {
   const { step, ...more } = JSON.parse(line);
