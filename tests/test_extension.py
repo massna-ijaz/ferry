@@ -156,6 +156,7 @@ def test_answer_after_a_minute(ready, link, site, boat):
     assert ready.items() == [] and ready.step("files") == []
     ready.step("gone", "ask.html")
 
+    site.speed = 60_000_000  # 5 seconds for the large file
     for to in ("google", "computer"):
         ready.click(link.replace("big", "large"))
         ready.step("wait", "ask.html", "return document.getElementById('file').textContent !== ''")
