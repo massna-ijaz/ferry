@@ -979,10 +979,10 @@ def test_cancel_on_the_way_to_a_drive(both, link, site, big, drive, microsoft):
 def test_goes_on_after_the_browser_was_closed(both, link, site, big, drive, microsoft):
     chrome, to, name = both
     where = drive if to == "google" else microsoft
+    where.trouble = [None] * 3 + [(503, [], b"")] * 9  # so that the file is not there before the browser is closed
     chrome.click(link)
     chrome.choose(to)
     chrome.step("wait", "setup.html", "return JSON.parse(Object.values(localStorage)[0] ?? null)?.up > 10000000")
-    where.trouble = [(503, [], b"")] * 9
     chrome.step("run", "background.js", "await chrome.offscreen.closeDocument()")
     where.trouble.clear()
     before, already = len(site.asked), len(where.puts)

@@ -104,7 +104,7 @@ class Site(Server):
 
 
 class Drive(Server):
-    """The login of Google and the parts of the Drive API that Ferry uses. `trouble` is a list of answers that it gives to the next parts."""
+    """The login of Google and the parts of the Drive API that Ferry uses. `trouble` is a list of answers that it gives to the next parts, and with None it takes the part."""
 
     def __init__(self):
         super().__init__()
@@ -166,8 +166,8 @@ class Drive(Server):
         if match := re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", range_):
             first, last, size = map(int, match.groups())
             self.puts.append((first, last))
-            if self.trouble:
-                return self.trouble.pop(0)
+            if self.trouble and (answer := self.trouble.pop(0)):
+                return answer
             if size != session["size"] or last - first + 1 != len(body) or first != len(data) or (last + 1 < size and len(body) % STEP):
                 return self.say(400, {"error": {"message": "Failed to parse Content-Range header."}})
             data += body[: self.takes or None]
@@ -254,8 +254,8 @@ class Microsoft(Server):
         if method == "PUT":
             first, last, size = map(int, re.fullmatch(r"bytes (\d+)-(\d+)/(\d+)", headers["Content-Range"]).groups())
             self.puts.append((first, last))
-            if self.trouble:
-                return self.trouble.pop(0)
+            if self.trouble and (answer := self.trouble.pop(0)):
+                return answer
             if first != len(data):
                 return self.say(416, {"error": {"code": "invalidRange", "message": "The uploaded fragment overlaps"}})
             if last - first + 1 != len(body) or len(body) >= 60 * 1024 * 1024 or (last + 1 < size and len(body) % self.STEP):
