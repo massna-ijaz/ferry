@@ -71,7 +71,7 @@ The page of a Kaggle dataset works too, and arrives as one zip file.
 Click a download button, as always. The extension asks where the file should go: this computer, Google Drive or OneDrive? If you choose a drive, Chrome stops its own download, and Google fetches the file instead. You can also choose one place for all downloads, and then it does not ask. If the site gives a file only to your browser, the file stays on the computer, and the extension says so.
 
 1. [Download this repository](https://github.com/massna-ijaz/ferry/archive/refs/heads/main.zip) and unpack it.
-2. Open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
+2. Open `chrome://extensions`, or `edge://extensions` in Microsoft Edge, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
 3. The settings open. Press “Connect Google” and give your permission.
 
 That is all. There is nothing to paste, and Python is not needed. If you want files in OneDrive too, sign in to Microsoft there. Small files can stay on the computer: choose 10 or 100 MB as the limit.
@@ -152,7 +152,7 @@ On 30 December 2026 I ran Ferry against the real Google and the real OneDrive. T
 
 In my own Chrome on Windows, I connected the extension with “Connect Google” and signed in to Microsoft there. Then I downloaded [a file of 119 MB](https://huggingface.co/openai-community/gpt2/blob/main/64-8bits.tflite) twice. The first one was in my Google Drive after 43 seconds, with the SHA-256 that Hugging Face gives. The second one was in my OneDrive after 55 seconds, in its full size.
 
-The faster downloads to this computer ran on Linux and Windows in a real Chrome with test sites, and on Linux also with a file of 79 MB from PyPI.
+The automatic tests use the extension in Chrome on Windows and in Microsoft Edge on Linux, with stand-ins for the sites, Google and Microsoft. The faster downloads to this computer also brought a file of 79 MB from PyPI, in Chrome on Linux.
 
 Two things are still open. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. And so far only I have used “Connect Google”, with the account that owns the script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
 

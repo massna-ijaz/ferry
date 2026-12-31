@@ -12,6 +12,7 @@ import urllib.request
 from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from time import perf_counter
 from urllib.parse import parse_qs, unquote
 
 import pytest
@@ -47,9 +48,11 @@ class Server:
                     self.send_header("Content-Length", str(len(answer)))
                 self.end_headers()
                 speed = outer.speed(self.headers["Range"]) if callable(outer.speed) else outer.speed
+                due = perf_counter()
                 for start in range(0, len(answer), 1 << 16) if speed else ():
                     self.wfile.write(answer[start : start + (1 << 16)])
-                    threading.Event().wait((1 << 16) / speed)  # some tests replace time.sleep
+                    due = max(due + (1 << 16) / speed, perf_counter() - 0.1)  # Windows waits too long each time, so the next pieces catch up
+                    threading.Event().wait(max(0, due - perf_counter()))  # some tests replace time.sleep
                 if not speed:
                     self.wfile.write(answer)
 

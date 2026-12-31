@@ -531,7 +531,7 @@ def test_folder(ready, link):
     ready.click(link)
     ready.step("wait", "setup.html", f"return document.getElementById('folder').textContent.endsWith(' The last one went to ' + {json.dumps(str(ready.folder))} + '.')")
     ready.step("run", "setup.html", "document.getElementById('change').click()")
-    ready.step("wait", "chrome://settings/downloads", "return document.title.includes('Settings')")
+    ready.step("wait", "://settings/downloads", "return document.title.includes('Settings')")  # Edge writes edge://
 
 
 @in_parts
@@ -636,7 +636,23 @@ def test_cancel_parts(chrome, link, site, big):
     chrome.step("run", "popup.html", "[...document.querySelectorAll('#files button')].at(-1).click()")
     chrome.step("wait", "popup.html", "return !document.querySelector('#files li')")
     chrome.step("wait", "popup.html", LEFT + ".length === 0")
-    assert chrome.items() == [] and chrome.step("files") == []
+    chrome.step("wait", "background.js", "return (await chrome.downloads.search({})).length === 0")
+    assert chrome.step("files") == []
+
+
+@in_parts
+def test_leaves_no_parts(chrome, link, site, big):
+    """The page that does the work closes one second after the last file, but not before the parts are deleted."""
+    chrome.step("run", "setup.html", "await (await navigator.storage.getDirectory()).getDirectoryHandle('old', { create: true })")  # the browser was closed too early
+    site.speed = 4_000_000
+    chrome.click(link)
+    held = "const { prototype } = FileSystemDirectoryHandle, { removeEntry } = prototype; let times = 0;"
+    held += "prototype.removeEntry = function (...all) { times += 1; if (times < 9) throw new DOMException('', 'NoModificationAllowedError'); return removeEntry.apply(this, all); }"
+    chrome.step("run", "parts.html", held)  # Windows does so while a worker still ends
+    assert chrome.saved("big.zip") == big
+    chrome.step("run", "background.js", "await chrome.runtime.sendMessage({ part: 'look' })")
+    chrome.step("wait", "background.js", ALONE)
+    assert chrome.step("run", "setup.html", LEFT) == []
 
 
 @in_parts

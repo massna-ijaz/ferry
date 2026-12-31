@@ -38,7 +38,9 @@ async function save({ id, name, size, parts }) {
   if (error) await actions.saved({ url, error });
 }
 
+let ending = 0; // how many files are being deleted
 async function forget(id) {
+  ending += 1;
   halt(id);
   localStorage.removeItem(`part:${id}`);
   for (let tries = 0; tries < 20; tries += 1) {
@@ -50,6 +52,7 @@ async function forget(id) {
       await new Promise((done) => { setTimeout(done, 200); }); // a worker that was stopped holds its files for a moment
     }
   }
+  ending -= 1;
   rest();
 }
 
@@ -58,7 +61,7 @@ const jobs = () => Object.entries(localStorage).filter(([key]) => key.startsWith
 // Closes this page once there is nothing left to do.
 function rest() {
   setTimeout(() => {
-    if (!jobs().length) close();
+    if (!ending && !jobs().length) close();
   }, 1000);
 }
 
@@ -102,3 +105,5 @@ chrome.runtime.onMessage.addListener((message, sender, answer) => {
 for (const job of jobs()) {
   if (job.state === 'running' || job.state === 'complete') run(job);
 }
+// Deletes what is left of a file if the browser was closed in the middle of that.
+for await (const id of (await files()).keys()) if (!read(id)) forget(id);

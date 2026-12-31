@@ -24,8 +24,11 @@ jobs:
       - uses: actions/setup-python@v6
         with:
           python-version: ${{ matrix.python }}
-      - name: Get a Chrome that can load the extension
-        if: matrix.python == '3.13'
+      - name: Try the extension in Edge on Linux
+        if: matrix.os == 'ubuntu-latest' && matrix.python == '3.13'
+        run: echo "FERRY_CHROME=/usr/bin/microsoft-edge" >> "$GITHUB_ENV"
+      - name: Try the extension in Chrome on Windows
+        if: matrix.os == 'windows-latest'
         shell: bash
         run: echo "FERRY_CHROME=$(npx -y @puppeteer/browsers install chrome@stable | tail -1 | cut -d' ' -f2-)" >> "$GITHUB_ENV"
       - run: python -m pip install . pytest
