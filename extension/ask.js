@@ -1,7 +1,8 @@
-import { LARGE, NAMES, change, drives, isFast, size } from './ferry.js';
+import { LARGE, NAMES, change, drives, isFast, settings, size } from './ferry.js';
 
-const id = Number(location.hash.slice(1)), say = document.getElementById('say'), always = document.getElementById('always'), buttons = [...document.querySelectorAll('[data-to]')];
-const { [`ask:${id}`]: question } = await chrome.storage.session.get(`ask:${id}`), ready = { computer: true, ...(await drives()) };
+const id = Number(location.hash.slice(1)), say = document.getElementById('say'), always = document.getElementById('always');
+const { [`ask:${id}`]: question } = await chrome.storage.session.get(`ask:${id}`), { url: script, google, account, onedrive } = await settings();
+const ready = { computer: true, ...(await drives()) }, all = [...document.querySelectorAll('[data-to]')], buttons = all.filter((button) => ready[button.dataset.to]);
 
 function tell(text, bad = false) {
   say.textContent = text;
@@ -15,17 +16,22 @@ if (question) {
   tell('This download has ended already.');
 }
 
-if (question?.size >= LARGE && await isFast()) buttons[0].querySelector('small').textContent = 'In eight parts at once, over your internet connection';
-if (!ready.google) buttons[2].querySelector('small').textContent = 'This computer hands it over, so leave the browser open';
-for (const button of buttons) {
+const way = script ? 'Google fetches it, so your connection stays free' : 'This computer hands it over, so leave the browser open';
+const about = {
+  computer: [question?.size >= LARGE && await isFast() ? 'In eight parts at once, over your internet connection' : 'Uses your internet connection, as always'],
+  google: [google || account, way],
+  onedrive: [onedrive, way],
+};
+for (const button of all) button.hidden = !buttons.includes(button); // a drive that is not connected does not show up
+buttons.forEach((button, i) => {
   const { to } = button.dataset;
   button.disabled = !question;
-  if (!ready[to]) button.querySelector('small').textContent = 'Not connected yet. Click to open the settings';
+  button.querySelector('kbd').textContent = i + 1;
+  button.querySelector('small').textContent = about[to].filter((text) => text && text !== true).join('. ');
   button.addEventListener('click', () => choose(to));
-}
+});
 
 async function choose(to) {
-  if (!ready[to]) return chrome.runtime.openOptionsPage();
   buttons.forEach((button) => { button.disabled = true; });
   if (always.checked) await change({ where: to });
   if (to === 'computer') {
@@ -42,7 +48,7 @@ async function choose(to) {
     return buttons[0].focus();
   }
   document.body.dataset.state = 'there';
-  tell(value.done ? `It is in ${NAMES[to]} already.` : `On its way to ${NAMES[to]}. You can close this window, ${value.here ? 'but leave the browser open' : 'and even turn the computer off'}.${always.checked ? ' The next downloads go there too. To change that, click the icon of Ferry.' : ''}`);
+  tell(value.done ? `It is in ${NAMES[to]} already.` : `On its way to ${NAMES[to]}. You can close this window, ${value.mine ? 'but leave the browser open' : 'and even turn the computer off'}.${always.checked ? ' The next downloads go there too. To change that, click the icon of Ferry.' : ''}`);
   setTimeout(close, 5000);
 }
 

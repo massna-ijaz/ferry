@@ -9,46 +9,52 @@
 <body>
 <main class="setup">
   <h1 class="brand">Ferry<svg class="sign" viewBox="0 0 200 122" aria-hidden="true"><path class="crate" d="M54 35H100V77H54Z"/><path class="hull" d="M120 77V29H142V77ZM0 57 8 51 46 83H160L192 51 200 57 170 113Q166 121 156 121H44Q34 121 30 113Z"/><path class="band" d="M112 24V15H150V24ZM20 93H180L175 103H25Z"/><path class="crate" d="M129 11V0L155 6Z"/></svg></h1>
-  <p>Big downloads can go straight to your drive. Connect Google Drive, OneDrive or both. <a href="https://massnaijaz.xyz/ferry/privacy/" target="_blank" rel="noopener">Privacy</a></p>
+  <p>Big downloads can go straight to your drive. Connect Google Drive, OneDrive or both, each with the account that you want. <a href="https://massnaijaz.xyz/ferry/privacy/" target="_blank" rel="noopener">Privacy</a></p>
 
-  <section>
-    <h2>Google Drive <span class="ok" id="google" hidden>Connected</span></h2>
-    <p id="who"></p>
-    <div class="row"><button type="button" class="main" id="allow">Connect Google</button><button type="button" class="plain" id="leave" hidden>Disconnect</button></div>
-    <div class="hint" id="hint">
-      <p>Google opens in a new tab and asks for your permission:</p>
+  <section id="google">
+    <h2>Google Drive <span class="ok" hidden>Connected</span></h2>
+    <p class="about"></p>
+    <div class="row"><button type="button" class="main">Connect Google</button><button type="button" class="plain" hidden>Disconnect</button></div>
+    <p class="say" role="status"></p>
+  </section>
+
+  <section id="onedrive">
+    <h2>OneDrive <span class="ok" hidden>Connected</span></h2>
+    <p class="about"></p>
+    <div class="row"><button type="button" class="main">Connect Microsoft</button><button type="button" class="plain" hidden>Disconnect</button></div>
+    <p class="say" role="status"></p>
+    <p class="hint" id="allowed">When you connect the first drive, your browser says that Ferry can read and change your data on all websites, because it has no smaller permission for this. Ferry uses it only to fetch the files that you download.</p>
+  </section>
+
+  <section id="cloud" hidden>
+    <h2>Let Google do the work <span class="ok" hidden>On</span></h2>
+    <p class="about"></p>
+    <div class="row"><button type="button" class="main">Turn on</button></div>
+    <div class="hint" id="steps">
+      <p>Google opens in a new tab and asks for more permissions:</p>
       <ol>
-        <li>Press “Review permissions” and choose your account.</li>
+        <li>Press “Review permissions” and choose <b id="name"></b>.</li>
         <li>Google says that it has not verified Ferry yet. Choose “Advanced” and then “Go to Ferry”.</li>
         <li>Tick “Select all” and press “Continue”.</li>
       </ol>
     </div>
-    <p class="say" id="said" role="status"></p>
-  </section>
-
-  <section>
-    <h2>OneDrive <span class="ok" id="onedrive" hidden>Connected</span></h2>
-    <p id="where"></p>
-    <div class="row"><button type="button" class="main" id="microsoft">Sign in to Microsoft</button><button type="button" class="plain" id="out" hidden>Sign out</button></div>
-    <p class="hint" id="allowed">Your browser will say that Ferry can read and change your data on all websites, because it has no smaller permission for this. Ferry uses it only to fetch the files that you download.</p>
-    <p class="say" id="told" role="status"></p>
+    <p class="say" role="status"></p>
   </section>
 
   <section>
     <h2>Where should downloads go?</h2>
-    <p>Click the download button of a site, as always. Ferry notices it by itself.</p>
+    <p id="rule"></p>
     <div class="places" id="places" role="radiogroup" aria-label="Where should downloads go?">
       <label><input type="radio" name="where" value="ask"><b>Ask me every time</b><small>A small window opens when a download begins</small></label>
-      <label><input type="radio" name="where" value="google"><b>Google Drive</b><small>Without a question. Your internet connection stays free</small></label>
-      <label><input type="radio" name="where" value="onedrive"><b>OneDrive</b><small>Without a question. With Google, your internet connection stays free</small></label>
-      <label><input type="radio" name="where" value="computer"><b>This computer</b><small>The browser downloads as usual, over your internet connection</small></label>
+      <label><input type="radio" name="where" value="google"><b>Google Drive</b><small>All downloads, without a question</small></label>
+      <label><input type="radio" name="where" value="onedrive"><b>OneDrive</b><small>All downloads, without a question</small></label>
+      <label><input type="radio" name="where" value="computer"><b>This computer</b><small>The browser downloads as usual</small></label>
     </div>
     <p class="sizes" id="sizes"><label for="smallest">For</label> <select id="smallest">
       <option value="0">files of every size</option>
       <option value="10485760">files of 10 MB or more</option>
       <option value="104857600">files of 100 MB or more</option>
     </select></p>
-    <p class="hint">Some sites give a file only to your browser, for example after a login. Such a file stays on this computer, and Ferry tells you.</p>
   </section>
 
   <section>

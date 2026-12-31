@@ -13,7 +13,7 @@ from email.message import Message
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from time import perf_counter
-from urllib.parse import parse_qs, unquote
+from urllib.parse import parse_qs, unquote, urlencode
 
 import pytest
 
@@ -104,30 +104,44 @@ class Site(Server):
 
 
 class Drive(Server):
-    """The parts of the Drive API that Ferry uses. `trouble` is a list of answers that it gives to the next parts."""
+    """The login of Google and the parts of the Drive API that Ferry uses. `trouble` is a list of answers that it gives to the next parts."""
 
     def __init__(self):
         super().__init__()
         self.files, self.sessions, self.trouble, self.puts, self.closed = {}, {}, [], [], set()
         self.quota, self.takes, self.slow_checksums = {"limit": str(15 * 1024**3), "usage": "0"}, None, 0
+        self.who, self.refuses, self.first, self.revoked = "anna", "", True, set()  # who signs in, with which error, and whether it is the first account of the browser
 
     def answer(self, method: str, path: str, headers: Message, body: bytes):
         path, _, query = path.partition("?")
+        if path == "/login":
+            self.page = {name: value[0] for name, value in parse_qs(query).items()}
+            unknown = self.page["prompt"] == "none" and self.page["login_hint"] != f"{self.who}@example.com"
+            error = self.refuses or ("login_required" if unknown else "")
+            login = {"access_token": f"token-of-{self.who}", "token_type": "Bearer", "expires_in": "3599", "scope": self.page["scope"], "authuser": "0" if self.first else "1"}
+            return 302, [("Location", f"{self.page['redirect_uri']}#{urlencode({'state': self.page['state'], **({'error': error} if error else login)})}")], b""
+        if path == "/connect/":
+            return 200, [("Content-Type", "text/html")], (Path(__file__).parent.parent / "shared" / "connect.html").read_bytes()
         if path.startswith("/session/"):
             return self.part(method, path, headers["Content-Range"], body)
         who = re.fullmatch(r"Bearer token-of-([\w-]+)", headers["Authorization"] or "")
-        if not who:
+        if not who or who[1] in self.revoked:
             return self.say(401, {"error": {"message": "Login Required."}})
         owner = who[1]
         if path == "/drive/v3/about":
             return self.say(200, {"storageQuota": self.quota, "user": {"emailAddress": f"{owner}@example.com"}})
         if path == "/upload/drive/v3/files":
-            assert query == "uploadType=resumable"
-            session = f"/session/{len(self.sessions)}"
-            self.sessions[session] = {"data": bytearray(), "size": int(headers["X-Upload-Content-Length"]), "owner": owner, **json.loads(body)}
+            asked = parse_qs(query)
+            assert asked["uploadType"] == ["resumable"]
+            session = f"/session/{len(self.sessions) + len(self.closed)}"
+            fields = asked.get("fields", ["id"])[0].split(",")
+            self.sessions[session] = {"data": bytearray(), "size": int(headers["X-Upload-Content-Length"]), "owner": owner, "fields": fields, **json.loads(body)}
             return 200, [("Location", self.at + session)], b""
         if method == "POST" and path == "/drive/v3/files":
             return self.say(200, {"id": self.add({"data": b"", "owner": owner, **json.loads(body)})})
+        if path == "/drive/v3/files":
+            assert parse_qs(query)["q"] == ["name = 'Ferry' and mimeType = 'application/vnd.google-apps.folder' and trashed = false"]
+            return self.say(200, {"files": [{"id": one["id"]} for one in self.files.values() if one["owner"] == owner and one["name"] == "Ferry" and not one.get("trashed")]})
         found = self.files.get(path.removeprefix("/drive/v3/files/"))
         if not found or found["owner"] != owner:
             return self.say(404, {"error": {"message": "File not found."}})
@@ -162,7 +176,8 @@ class Drive(Server):
             assert range_ == f"bytes */{session['size']}" and not body
         if len(data) == session["size"]:
             session["file"] = session.get("file") or self.add(session)
-            return self.say(200, {"id": session["file"]})
+            about = {"id": session["file"], "size": str(session["size"]), "webViewLink": f"https://drive.google.com/file/d/{session['file']}/view"}
+            return self.say(200, {name: about[name] for name in session["fields"]})
         return 308, [("Range", f"bytes=0-{len(data) - 1}")] if data else [], b""
 
     def add(self, file: dict) -> str:
@@ -192,7 +207,7 @@ class Microsoft(Server):
             self.page = {name: value[0] for name, value in parse_qs(path.partition("?")[2]).items()}
             unknown = self.page["prompt"] == "none" and self.page.get("login_hint") != self.who
             answer = "error=login_required&error_description=Nobody+is+signed+in" if self.login or unknown else "code=the-code"
-            return 302, [("Location", f"{self.page['redirect_uri']}?{answer}")], b""
+            return 302, [("Location", f"{self.page['redirect_uri']}?{answer}&state={self.page['state']}")], b""
         if path == "/login/devicecode":
             form = parse_qs(body.decode())
             assert form["client_id"] == ["the-app"] and form["scope"] == ["Files.ReadWrite.AppFolder offline_access"]

@@ -91,14 +91,14 @@ function draft({ size: all, parts: some = [] }) {
   return `linear-gradient(90deg, ${colors.join(', ')}, var(--line) ${end}%)`;
 }
 
-// The page that fetches files writes down how far they are. On the way to OneDrive, each file is fetched first and then handed over.
+// The page that fetches files writes down how far they are. On the way to a drive, each file is fetched first and then handed over.
 function readPieces() {
   const act = (part, id) => () => parts({ part, id }).then(look);
   return Object.entries(localStorage).filter(([key]) => key.startsWith('part:')).map(([, text]) => {
-    const job = JSON.parse(text), { id, name, time, to, state, size: all } = job;
+    const job = JSON.parse(text), { id, name, time, to, state, up, size: all } = job;
     if (state === 'sent') return { id, name, open: false, time, state: `${size(all)} in ${NAMES[to]}`, actions: { Open: job.link } };
     if (state === 'complete' && !to) return { ...onItsWay({ ...job, all }, act), state: 'The browser puts it into your folder', actions: {} };
-    if (job.session || state === 'sending') return onItsWay({ ...job, all, got: job.up, state: state === 'sending' ? 'running' : state, lines: 0, way: ` handed over to ${NAMES[to]}` }, act);
+    if (up >= 0) return onItsWay({ ...job, all, got: up, state: state === 'sending' ? 'running' : state, lines: 0, way: ` handed over to ${NAMES[to]}` }, act);
     return { ...onItsWay({ ...job, all, way: to ? ` fetched for ${NAMES[to]}` : '' }, act), bits: draft(job) };
   });
 }
@@ -122,13 +122,13 @@ more.addEventListener('click', () => {
   draw();
 });
 
-const ready = await drives(), any = ready.google || ready.onedrive;
+const ready = await drives(), any = ready.google || ready.onedrive, { url: script, where: chosen } = await settings();
 rule.hidden = form.hidden = !any;
 connect.hidden = any;
 if (any) {
   const places = [...Object.keys(ready).filter((drive) => ready[drive]), 'computer'];
   for (const list of [where, to]) list.append(...places.map((place) => make('option', { value: place, textContent: NAMES[place] })));
-  where.value = (await settings()).where;
+  where.value = ready[chosen] === false ? 'ask' : chosen;
   where.addEventListener('change', () => change({ where: where.value }));
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -142,12 +142,12 @@ if (any) {
   });
 }
 // First what was known the last time, so that nothing jumps. Google needs some seconds for the answer.
-const known = ready.google ? (await chrome.storage.session.get('sent')).sent : [];
+const known = script ? (await chrome.storage.session.get('sent')).sent : [];
 if (known) sent = rowsOf(known);
 await look();
 setInterval(look, 1000);
 if (pieces.length) await parts({ part: 'look' });
-if (ready.google) {
+if (script) {
   const refresh = async () => show(await send({ do: 'list' }));
   await refresh();
   setInterval(refresh, 10000);

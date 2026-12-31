@@ -1,5 +1,5 @@
 // Catches each download, asks where it should go or sends it there at once, and tells you when it has arrived in your drive.
-import { EVERYWHERE, LARGE, NAMES, Refused, ask, change, drives, isFast, openOneDrive, parts, settings, start } from './ferry.js';
+import { EVERYWHERE, LARGE, NAMES, Refused, ask, change, drives, forgetScript, here, isFast, openDrive, parts, sameAccount, settings, start } from './ferry.js';
 
 const waiting = new Map(); // the downloads that wait for an answer, with the function that lets each one go on
 const joined = new Map(); // the files that came in parts, with their names, until Chrome asks for them
@@ -41,9 +41,9 @@ async function catchDownload(item, suggest) {
   await chrome.storage.session.set({ [`ask:${item.id}`]: question });
   if (to === 'ask') return askAbout(item.id);
   try {
-    const { done, link, here } = await toDrive(item.id, to);
+    const { done, link, mine } = await toDrive(item.id, to);
     if (done) notify(link, `${question.name} is in ${NAMES[to]} already`, 'Click here to open it.');
-    else notify('', `${question.name} goes to ${NAMES[to]}`, `${here ? 'Leave the browser open until it is there.' : 'Google fetches it for you.'} The icon of Ferry shows how far it is.`);
+    else notify('', `${question.name} goes to ${NAMES[to]}`, `${mine ? 'Leave the browser open until it is there.' : 'Google fetches it for you.'} The icon of Ferry shows how far it is.`);
   } catch (error) {
     await toComputer(item.id);
     notify('', `${question.name} stays on this computer`, error.message.replace(/^./, (letter) => letter.toUpperCase()).replace(/\.?$/, '.'));
@@ -52,7 +52,7 @@ async function catchDownload(item, suggest) {
 
 async function askAbout(id) {
   const { left = 0, top = 0, width = 1280 } = await chrome.windows.getLastFocused({ windowTypes: ['normal'] }).catch(() => ({}));
-  const window = { url: `ask.html#${id}`, type: 'popup', width: 520, height: 690 };
+  const window = { url: `ask.html#${id}`, type: 'popup', width: 520, height: 730 };
   const box = await chrome.windows.create({ ...window, left: Math.max(0, Math.round(left + (width - 520) / 2)), top: Math.max(0, top + 30) })
     .catch(() => chrome.windows.create(window)); // Chrome refuses a place outside of the screen
   await chrome.storage.session.set({ [`window:${box.id}`]: id });
@@ -126,18 +126,42 @@ async function toDrive(id, to) {
   const { [`ask:${id}`]: question } = await chrome.storage.session.get(`ask:${id}`);
   if (!question) throw new Refused('This download has ended already');
   const [now = {}] = await chrome.downloads.search({ id }); // a small file may be complete by now, and then its size is known
-  const file = { ...question, size: Math.max(question.size, sizeOf(now)) }, { google } = await drives(), job = await (google ? hand : carry)(to, file);
+  const file = { ...question, size: Math.max(question.size, sizeOf(now)) };
+  const job = await byGoogle(to, () => hand(to, file)) ?? await carry(to, file);
   await chrome.storage.session.remove(`ask:${id}`);
   await drop(id);
-  if (google) await watch();
   return job;
 }
 
-// Without Google, this computer fetches the file and hands it over to OneDrive.
+// Lets Google do the work, if somebody has turned that on. If Google cannot, because a site gives the file only to this browser for example,
+// this gives nothing, and this computer does it.
+async function byGoogle(to, work) {
+  if (!(await settings()).url) return null;
+  try {
+    await sameAccount();
+    const job = await work();
+    await watch().catch(() => {}); // the file is on its way, whatever the list says now
+    return job;
+  } catch (error) {
+    if (error.kind === 'drive' || !(await here(to))) throw error;
+    await lost(error);
+    return null;
+  }
+}
+
+// Google wants the permission again, or another account is the first one of this browser now. This computer goes on alone.
+async function lost({ kind, message }) {
+  if (kind !== 'login' || !(await here('google'))) return;
+  await forgetScript();
+  notify('', 'Google does not do the work any more', `${message.replace(/\.?$/, '.')} From now on this computer hands your files over.`);
+}
+
+// This computer fetches the file and hands it over.
 async function carry(to, { name, size, type, urls }) {
-  const { id, why } = await parts({ part: 'begin', to, name, size, type, source: urls[0], url: urls.at(-1), whole: size < LARGE });
+  const session = await openDrive({ to, name, size, type });
+  const { id, why } = await parts({ part: 'begin', to, name, size, type, session, source: urls[0], url: urls.at(-1), whole: size < LARGE });
   if (!id) throw new Refused(why, 'source');
-  return { id, here: true };
+  return { id, mine: true };
 }
 
 // Tries the link that was clicked, and then the one that it led to. The size shows whether the site gives Google the same file.
@@ -165,7 +189,12 @@ async function watch() {
 }
 
 async function look() {
-  const { transfers } = await ask('list'), { active = [] } = await chrome.storage.local.get('active');
+  if (!(await settings()).url) return [];
+  const { transfers } = await ask('list').catch(async (error) => {
+    await lost(error);
+    throw error;
+  });
+  const { active = [] } = await chrome.storage.local.get('active');
   await chrome.storage.session.set({ sent: transfers }); // so that the list is there at once the next time
   const open = transfers.filter((one) => one.background && !one.done && !one.error);
   for (const one of transfers.filter(({ id }) => active.includes(id) && !open.some((other) => other.id === id))) {
@@ -217,21 +246,18 @@ const actions = {
   computer: ({ id }) => toComputer(id),
   drive: ({ id, to }) => toDrive(id, to),
   link: async ({ to, url }) => {
-    if (to === 'computer' || !(await drives()).google) { // the browser finds out the name and the size, and then this is like every other download
-      if (to !== 'computer') wished.set(new URL(url).href, to);
-      return chrome.downloads.download({ url });
-    }
-    const job = await start(to, url);
-    await watch();
-    return job;
+    const job = to !== 'computer' && await byGoogle(to, () => start(to, url));
+    if (job) return job;
+    if (to !== 'computer') wished.set(new URL(url).href, to);
+    return chrome.downloads.download({ url }); // the browser finds out the name and the size, and then this is like every other download
   },
   list: () => look(),
   save: ({ url, name }) => {
     joined.set(url, name);
     return chrome.downloads.download({ url });
   },
-  session: (file) => openOneDrive(file),
-  arrived: async ({ name, link, error }) => notify(link ?? '', error ? `${name} did not arrive` : `${name} is in OneDrive`, error ? `Click the icon of Ferry to go on. The reason: ${error}.` : 'Click here to open it.'),
+  session: (file) => openDrive(file),
+  arrived: async ({ to, name, link, error }) => notify(link ?? '', error ? `${name} did not arrive` : `${name} is in ${NAMES[to]}`, error ? `Click the icon of Ferry to go on. The reason: ${error}.` : 'Click here to open it.'),
   cancel: async ({ id }) => {
     await ask('cancel', { id });
     return look();

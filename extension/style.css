@@ -45,7 +45,7 @@ button:disabled { cursor: default; opacity: .5; }
 .places button, .places label { display: grid; grid-template-columns: 1fr auto; align-items: baseline; padding: 13px 16px 9px; border: 1.5px solid var(--line); border-radius: 8px; background: var(--panel); text-align: left; cursor: pointer; }
 .places button:hover:not(:disabled), .places label:hover:not(:has(:disabled)) { border-color: var(--orange); background: var(--hover); }
 .places b { font-size: 18px; font-weight: 700; }
-.places small { grid-column: 1; font-size: 14.5px; color: var(--soft); }
+.places small { grid-column: 1; font-size: 14.5px; color: var(--soft); text-wrap: balance; overflow-wrap: anywhere; }
 .places kbd { grid-row: 1; grid-column: 2; font: inherit; font-size: 14px; color: var(--soft); }
 .always { display: flex; gap: 9px; align-items: center; margin-top: 13px; padding-top: 3px; color: var(--soft); cursor: pointer; }
 .always input { flex: none; width: 18px; height: 18px; margin: 0 0 4px; accent-color: var(--brick); }

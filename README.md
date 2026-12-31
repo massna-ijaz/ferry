@@ -6,7 +6,7 @@
 [![Python](https://img.shields.io/pypi/pyversions/massnaijaz-ferry)](https://pypi.org/project/massnaijaz-ferry/)
 [![Tests](https://github.com/massna-ijaz/ferry/actions/workflows/tests.yml/badge.svg)](https://github.com/massna-ijaz/ferry/actions/workflows/tests.yml)
 
-Ferry is a Python library and command that sends a file from a link to your Google Drive or OneDrive. The file never passes through your computer: it goes from the site to Google's servers and from there to your drive. With `--background` your computer can even be off. There is also an [extension for Chrome](#send-downloads-from-chrome-to-google-drive-or-onedrive) that asks at every download where the file should go.
+Ferry is a Python library and command that sends a file from a link to your Google Drive or OneDrive. The file never passes through your computer: it goes from the site to Google's servers and from there to your drive. With `--background` your computer can even be off. There is also an [extension for Chrome and Edge](#send-downloads-from-chrome-to-google-drive-or-onedrive) that asks at every download where the file should go.
 
 On 30 December 2026 an image of Ubuntu of 3.8 GB went to my Google Drive this way. Not one byte of it came through my laptop, and its SHA-256 in Drive was the one that Ubuntu gives.
 
@@ -68,15 +68,17 @@ The page of a Kaggle dataset works too, and arrives as one zip file.
 
 ## Send downloads from Chrome to Google Drive or OneDrive
 
-Click a download button, as always. The extension asks where the file should go: this computer, Google Drive or OneDrive? If you choose a drive, Chrome stops its own download, and Google fetches the file instead. You can also choose one place for all downloads, and then it does not ask. If the site gives a file only to your browser, the file stays on the computer, and the extension says so.
+Click a download button, as always. The extension asks where the file should go: this computer, Google Drive or OneDrive? If you choose a drive, your browser fetches the file and hands it over, and the file does not end up in your folder for downloads. You can also choose one place for all downloads, and then it does not ask.
 
 1. [Download this repository](https://github.com/massna-ijaz/ferry/archive/refs/heads/main.zip) and unpack it.
 2. Open `chrome://extensions`, or `edge://extensions` in Microsoft Edge, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
-3. The settings open. Press “Connect Google” or “Sign in to Microsoft”, or both, and give your permission.
+3. The settings open. Press “Connect Google” or “Connect Microsoft”, choose your account and give your permission.
 
-That is all. There is nothing to paste, and Python is not needed. Small files can stay on the computer: choose 10 or 100 MB as the limit.
+That is all. There is nothing to paste, and Python is not needed. You need only one of the two drives, and each can be any account of yours, also another one than in your browser. Only the drives that you have connected show up. As long as there is none, all downloads go to the computer as usual, without a question. Small files can stay on the computer too: choose 10 or 100 MB as the limit.
 
-OneDrive needs no Google account. Without one, this computer fetches each file and hands it over to OneDrive, so the browser has to stay open, and the file uses your internet connection twice. If you connect Google too, Google does that work, also while your computer is off. You choose the Microsoft account yourself, also if your browser is signed in with another one.
+Your browser hands each file over to your drive, so leave it open until the file is there. If you close it in the middle, Ferry goes on when you open it again. The file uses your internet connection twice: on its way to the computer, and on its way to the drive.
+
+If you turn on “Let Google do the work” in the settings, Google fetches the files itself. Then your internet connection stays free, and you can even turn the computer off. Google does this only for the first Google account of a browser. If Google cannot fetch a file, for example because the site wants a login, your browser does it.
 
 The icon of Ferry shows your newest two files, and “View all downloads” those of the last week, in the drives and on this computer. Downloads to the computer can be paused, resumed and cancelled there. You can also paste a link and choose where that file should go.
 
@@ -86,7 +88,7 @@ All files for the computer go to the folder for downloads that is set in Chrome.
 
 Download managers such as IDM and FDM can take a download before Ferry sees it. The settings show the ones that Chrome has, with a button to turn each of them off and on again.
 
-The button uses a script that I have published. Google runs it in your own account and shows me neither your links nor your files.
+“Let Google do the work” uses a script that I have published. Google runs it in your own account and shows me neither your links nor your files.
 
 ## Use it in Python
 
@@ -124,17 +126,17 @@ If the file on the site changes on the way, Ferry stops and does not mix the two
 
 ### Does the file use my internet connection?
 
-No. Your computer sends the link and asks about once a minute how far the file is. There is one exception: an extension that is signed in to Microsoft but not connected to Google fetches the file itself and hands it over to OneDrive.
+With the Python library, no. Your computer sends the link and asks about once a minute how far the file is. The extension fetches the files through your browser, unless you let Google do the work.
 
 ### Google says that it has not verified this app. Is that a problem?
 
-After `ferry setup`, the app is the script that you have just pasted. Behind “Connect Google” it is mine, which does the same for more than one user. Both run in your own account. Choose Advanced and then “Go to Ferry”.
+After `ferry setup`, the app is the script that you have just pasted. Behind “Let Google do the work” in the extension it is mine, which does the same for more than one user. Both run in your own account. Choose Advanced and then “Go to Ferry”.
 
-Until Google has checked my script, only 100 people can connect with the button. The script of `ferry setup` has no such limit.
+Until Google has checked my script, only 100 people can turn that on. The script of `ferry setup` has no such limit, and neither has the button “Connect Google” in the extension.
 
 ### Can the script see my other files in Google Drive?
 
-No. It has the permission [`drive.file`](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), which covers only the files that the script itself created. The address of your own script is open, because Python has to reach it, but it answers only to the key on your computer, and it keeps only a hash of that key. `ferry setup --new-key` makes a new one. The script behind “Connect Google” needs no key, because Google asks who you are.
+No. It has the permission [`drive.file`](https://developers.google.com/workspace/drive/api/guides/api-specific-auth), which covers only the files that Ferry itself created. The same goes for the extension. The address of your own script is open, because Python has to reach it, but it answers only to the key on your computer, and it keeps only a hash of that key. `ferry setup --new-key` makes a new one. The script behind “Let Google do the work” needs no key, because Google asks who you are.
 
 ### What happens with my data?
 
@@ -146,17 +148,17 @@ The largest one that I have tested has 3.8 GB. Before Ferry begins, it checks th
 
 ### Which links do not work?
 
-The site has to send files in parts (HTTP range requests). If it cannot, Ferry moves files of up to 48 MB only. Links that open only in a browser where you are logged in do not work either, unless a header is enough. A link that ends after some time has to live as long as the transfer.
+The site has to send files in parts (HTTP range requests). If it cannot, Ferry moves files of up to 48 MB only. Links that open only in a browser where you are logged in do not work either, unless a header is enough. A link that ends after some time has to live as long as the transfer. All of this is about the work that Google does. When the extension fetches a file through your browser, such links work too.
 
 ### What has been tested?
 
 On 30 December 2026 I ran Ferry against the real Google and the real OneDrive. The command sent files of up to 119 MB from Hugging Face, Kaggle and GitHub, and the script alone the larger ones above. In a real Chrome on Linux, the extension handed over downloads from Hugging Face and GitHub.
 
-In my own Chrome on Windows, I connected the extension with “Connect Google” and signed in to Microsoft there. Then I downloaded [a file of 119 MB](https://huggingface.co/openai-community/gpt2/blob/main/64-8bits.tflite) twice. The first one was in my Google Drive after 43 seconds, with the SHA-256 that Hugging Face gives. The second one was in my OneDrive after 55 seconds, in its full size.
+In my own Chrome on Windows, I let Google do the work for both drives. Then I downloaded [a file of 119 MB](https://huggingface.co/openai-community/gpt2/blob/main/64-8bits.tflite) twice. The first one was in my Google Drive after 43 seconds, with the SHA-256 that Hugging Face gives. The second one was in my OneDrive after 55 seconds, in its full size.
 
 The automatic tests use the extension in Chrome on Windows and in Microsoft Edge on Linux, with stand-ins for the sites, Google and Microsoft. The faster downloads to this computer also brought a file of 79 MB from PyPI, in Chrome on Linux.
 
-Three things are still open. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. The same goes for OneDrive without Google in the extension. And so far only I have used “Connect Google”, with the account that owns the script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
+Three things are still open. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. The same goes for files that the browser itself hands over to a drive. And so far only I have let Google do the work in the extension, with the account that owns the script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
 
 ### What else can do this?
 

@@ -16,6 +16,7 @@ DATA = random.Random(5).randbytes(1_500_000)
 SHA = hashlib.sha256(DATA).hexdigest()
 HERE = Path(__file__).parent
 EXTENSION = HERE.parent / "extension"
+in_parts = pytest.mark.parametrize("chrome", [("everywhere",)], indirect=True, ids=["in parts"])  # the browser lets Ferry fetch from all sites
 
 
 class Chrome:
@@ -89,6 +90,17 @@ def ready(chrome, boat):
     return chrome
 
 
+def connect(chrome, to: str, says: str):
+    """Presses the button of a drive in the settings, and waits until the text beside it says so."""
+    chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    chrome.step("wait", "setup.html", "return !!document.getElementById('version')?.textContent")  # its buttons work now
+    chrome.step("run", "setup.html", f"document.querySelector('#{to} button').click()")
+    chrome.step("wait", "setup.html", f"return document.querySelector('#{to} .about').textContent.includes({json.dumps(says)})")
+
+
+OPTIONS = "return [...document.querySelectorAll('.places > *')].filter((one) => one.checkVisibility()).map((one) => one.textContent)"
+
+
 def test_does_not_ask_before_it_is_connected(chrome, link):
     chrome.click(link)
     assert chrome.saved("big.zip") == DATA
@@ -97,8 +109,7 @@ def test_does_not_ask_before_it_is_connected(chrome, link):
 def test_google_drive(ready, link, google, drive, boat):
     ready.click(link)
     ready.step("wait", "ask.html", "return document.getElementById('file').textContent === 'big.zip from files.example'")
-    assert ready.step("run", "ask.html", "return [...document.querySelectorAll('b')].map((one) => one.textContent)") == ["This computer", "Google Drive", "OneDrive"]
-    assert "Not connected yet" in ready.step("run", "ask.html", "return document.querySelector('[data-to=onedrive]').textContent")
+    assert ready.step("run", "ask.html", OPTIONS) == ["This computer1Uses your internet connection, as always", "Google Drive2Google fetches it, so your connection stays free"]
     assert ready.step("run", "ask.html", "return document.getElementById('crate').textContent") == "1.43 MB"
     assert ready.items()[0]["paused"]
     ready.choose("google")
@@ -221,15 +232,12 @@ def test_link_that_only_works_after_the_redirect(ready, link, site, boat):
     assert boat.transfers()[0].url == link
 
 
+@in_parts
 def test_onedrive(ready, link, microsoft, google, site):
-    ready.store(microsoft={"app": "the-app", "login": microsoft.at + "/login/", "drive": microsoft.at + "/drive/"})
+    ready.store(fast=False, microsoft={"app": "the-app", "login": microsoft.at + "/login/", "drive": microsoft.at + "/drive/"})
     assert ready.step("run", "background.js", "return chrome.identity.getRedirectURL()") == "https://gjhknjfjckamfdnagmlmmkgacomebpji.chromiumapp.org/"  # Microsoft knows only this one
-    ready.step("run", "background.js", "chrome.runtime.openOptionsPage()")
-    ready.step("wait", "setup.html", "return document.getElementById('google').hidden === false")
-    ready.step("run", "setup.html", "document.getElementById('microsoft').click()")
-    ready.step("wait", "setup.html", "return document.getElementById('told').textContent === 'You are signed in.'")
+    connect(ready, "onedrive", "in the OneDrive of anna@example.com. Google fetches")
     assert microsoft.page["prompt"] == "select_account"  # the browser may be signed in with another one
-    ready.step("wait", "setup.html", "return document.getElementById('where').textContent.includes('in the OneDrive of anna@example.com. Google fetches')")
     ready.click(link)
     ready.choose("onedrive")
     ready.says("On its way to OneDrive")
@@ -239,7 +247,7 @@ def test_onedrive(ready, link, microsoft, google, site):
 
     # The login has ended, but Microsoft still knows the browser.
     assert "access-" not in ready.step("run", "background.js", "return JSON.stringify(await chrome.storage.local.get(null))")  # it is not on the disk
-    ready.step("run", "background.js", "const { login } = await chrome.storage.session.get('login'); await chrome.storage.session.set({ login: { ...login, until: 0, refresh: 'old' } })")
+    ready.step("run", "background.js", "const { onedrive } = await chrome.storage.session.get('onedrive'); await chrome.storage.session.set({ onedrive: { ...onedrive, until: 0, refresh: 'old' } })")
     site.files["/c.zip"] = DATA
     ready.step("run", "background.js", "chrome.action.openPopup?.call; await chrome.tabs.create({ url: 'popup.html' })")
     ready.step("wait", "popup.html", "return document.getElementById('to').options.length === 3")
@@ -250,17 +258,17 @@ def test_onedrive(ready, link, microsoft, google, site):
 
     # After Chrome has been closed, Microsoft may still know the browser or not.
     send = "const { start } = await import('./ferry.js'); return start('onedrive', %s).then((job) => job.name, (error) => error.message)"
-    ready.step("run", "background.js", "await chrome.storage.session.remove('login')")
+    ready.step("run", "background.js", "await chrome.storage.session.remove('onedrive')")
     assert ready.step("run", "popup.html", send % json.dumps(link.replace("big", "c"))) == "c.zip"
     assert (microsoft.page["prompt"], microsoft.page["login_hint"]) == ("none", "anna@example.com")
-    ready.step("run", "background.js", "await chrome.storage.session.remove('login')")
+    ready.step("run", "background.js", "await chrome.storage.session.remove('onedrive')")
     microsoft.login = ["login_required"]
     assert ready.step("run", "popup.html", send % json.dumps(link)) == "Your login at Microsoft has ended. Open the settings of Ferry and sign in again"
     microsoft.login = []
 
-    ready.step("run", "setup.html", "document.getElementById('out').click()")
-    ready.step("wait", "setup.html", "return document.getElementById('told').textContent === 'You are signed out.' && document.getElementById('out').hidden")
-    assert ready.step("run", "background.js", "return [(await chrome.storage.local.get('onedrive')).onedrive, await chrome.storage.session.get('login')]") == [False, {}]
+    ready.step("run", "setup.html", "document.querySelector('#onedrive .plain:not(.main) + .plain, #onedrive .row button:last-child').click()")
+    ready.step("wait", "setup.html", "return document.querySelector('#onedrive .say').textContent === 'This browser has forgotten the account. Your files stay in OneDrive.' && document.querySelector('#onedrive button').textContent === 'Connect Microsoft'")
+    assert ready.step("run", "background.js", "return [(await chrome.storage.local.get('onedrive')).onedrive, await chrome.storage.session.get('onedrive')]") == ["", {}]
 
 
 def test_popup(ready, link, google, drive):
@@ -399,9 +407,9 @@ def test_the_number_of_downloads_is_right_at_once(ready, link, site, boat):
 
 def test_where_downloads_go(ready):
     ready.step("run", "background.js", "chrome.runtime.openOptionsPage()")
-    places = "return [...document.querySelectorAll('#places input')].map((one) => [one.value, one.checked, one.disabled])"
-    ready.step("wait", "setup.html", "return !document.getElementById('google').hidden")
-    assert ready.step("run", "setup.html", places) == [["ask", True, False], ["google", False, False], ["onedrive", False, True], ["computer", False, False]]
+    places = "return [...document.querySelectorAll('#places input')].map((one) => [one.value, one.checked, one.checkVisibility()])"
+    ready.step("wait", "setup.html", "return document.querySelector('#places').checkVisibility()")
+    assert ready.step("run", "setup.html", places) == [["ask", True, True], ["google", False, True], ["onedrive", False, False], ["computer", False, True]]
     ready.step("run", "setup.html", "document.querySelector('[value=computer]').click()")
     ready.step("wait", "setup.html", "return document.getElementById('sizes').hidden")
     assert ready.step("run", "background.js", "return (await chrome.storage.local.get('where')).where") == "computer"
@@ -423,65 +431,98 @@ def test_does_not_ask_for_files_of_this_network(ready, link):
     assert ready.saved("big.zip") == DATA
 
 
-def test_connecting_google(chrome, shared, link, site, drive):
-    """What somebody does who has never seen a script: one button, sign in, allow."""
-    chrome.store(shared=shared.at + "/exec")
-    chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
-    chrome.step("wait", "setup.html", "return document.getElementById('allow').textContent === 'Connect Google' && !!document.getElementById('version').textContent")
-
-    chrome.step("run", "setup.html", "document.getElementById('allow').click()")
+def allow_script(chrome, who: str, *answers: str):
+    """What somebody does at Google after “Turn on”: sign in and allow."""
     chrome.step("wait", "/signin", "return !!document.querySelector('button')")
-    chrome.step("run", "/signin", "setTimeout(close)")
-    chrome.step("wait", "setup.html", "return document.getElementById('said').textContent === 'The page of Google was closed before Ferry had your permission'")
-    assert chrome.step("run", "setup.html", "return document.getElementById('google').hidden")
-
-    chrome.step("run", "setup.html", "document.getElementById('allow').click()")
-    chrome.step("wait", "/signin", "return !!document.querySelector('button')")
-    chrome.step("run", "/signin", "document.querySelector('input').value = 'anna'; setTimeout(() => document.querySelector('button').click())")
-    for answer in ("no", "yes"):  # who leaves out a permission is asked again
+    chrome.step("run", "/signin", f"document.querySelector('input').value = '{who}'; setTimeout(() => document.querySelector('button').click())")
+    for answer in answers:
         chrome.step("wait", "/exec", f"const b = document.querySelector('[value={answer}]'); if (b) setTimeout(() => b.click()); return !!b")
         chrome.step("run", "background.js", "await new Promise((done) => setTimeout(done, 300))")
-    chrome.step("wait", "setup.html", "return document.getElementById('who').textContent === 'Your files go to the folder “Ferry” in the Drive of anna@example.com.'")
-    chrome.step("gone", "/exec")
-    assert chrome.step("run", "setup.html", "return [document.getElementById('google').hidden, document.getElementById('allow').textContent]") == [False, "Connect again"]
 
-    chrome.click(link)
-    chrome.choose("google")
-    chrome.says("On its way to Google Drive")
+
+@in_parts
+def test_letting_google_do_the_work(anna, shared, link, site, drive):
+    """What somebody does who has never seen a script: one button, sign in, allow."""
+    anna.store(shared=shared.at + "/exec")
+    says = "return document.querySelector('#cloud .say').textContent"
+    turn = "document.querySelector('#cloud button').click()"
+    anna.step("run", "setup.html", turn)
+    anna.step("wait", "/signin", "return !!document.querySelector('button')")
+    anna.step("run", "/signin", "setTimeout(close)")
+    anna.step("wait", "setup.html", says + " === 'The page of Google was closed before Ferry had your permission'")
+
+    anna.step("run", "setup.html", turn)
+    allow_script(anna, "anna", "no", "yes")  # who leaves out a permission is asked again
+    anna.step("wait", "setup.html", "return document.querySelector('#google .about').textContent === 'Files go to the folder “Ferry” in the Drive of anna@example.com. Google fetches them itself, also when your computer is off.'")
+    anna.step("gone", "/exec")
+
+    anna.click(link)
+    anna.step("wait", "ask.html", "return document.getElementById('file').textContent !== ''")
+    assert anna.step("run", "ask.html", OPTIONS)[1] == "Google Drive2anna@example.com. Google fetches it, so your connection stays free"
+    anna.choose("google")
+    anna.says("and even turn the computer off")
+    anna.step("gone", "ask.html")
     shared.tell("/minute")
-    (file,) = [file for file in drive.files.values() if file["name"] == "big.zip"]
-    assert (file["owner"], hashlib.sha256(file["data"]).hexdigest()) == ("anna", SHA)
+    assert sent(drive) == [("anna", SHA)] and len(folders(drive)) == 1
 
+    # A site that gives the file only to this browser: this computer does the work, without a question.
+    site.files["/c.zip"], site.others = DATA, (401, [], b"")
+    anna.click(link.replace("big", "c"))
+    anna.choose("google")
+    anna.says("but leave the browser open")
+    anna.step("wait", "popup.html", f"return {FILES[7:]}.includes('c.zip 1.43 MB in Google Drive Open')")
+    assert sent(drive, "c.zip") == [("anna", SHA)] and len(folders(drive)) == 1  # the same folder
+    anna.step("gone", "ask.html")
+
+    # The permission has ended.
+    site.others, site.files["/d.zip"] = None, DATA
     shared.tell("/forget", "anna")
-    site.files["/c.zip"] = DATA
-    chrome.click(link.replace("big.zip", "c.zip"))
-    chrome.step("wait", "ask.html", "return document.getElementById('file').textContent.startsWith('c.zip')")
-    chrome.choose("google")
-    chrome.says("Ferry needs your permission at Google again")
+    anna.click(link.replace("big", "d"))
+    anna.choose("google")
+    anna.says("but leave the browser open")
+    anna.step("wait", "popup.html", f"return {FILES[7:]}.includes('d.zip 1.43 MB in Google Drive Open')")
+    anna.step("wait", "setup.html", "return document.querySelector('#cloud button').textContent === 'Turn on'")
 
 
-def test_disconnecting_google(chrome, shared, link, drive):
-    chrome.store(shared=shared.at + "/exec", url=shared.at + "/exec")
-    chrome.step("open", url=shared.at + "/signin")
-    chrome.step("wait", "/signin", "return !!document.querySelector('button')")
-    chrome.step("run", "/signin", "document.querySelector('input').value = 'anna'; setTimeout(() => document.querySelector('button').click())")
-    chrome.step("wait", "/exec", "const b = document.querySelector('[value=yes]'); if (b) setTimeout(() => b.click()); return !!b")
-    chrome.step("wait", "/exec", "return document.title === 'Ferry is connected'")
-    chrome.click(link)
-    chrome.choose("google")
-    chrome.says("On its way to Google Drive")
-    chrome.step("gone", "ask.html")
+@in_parts
+def test_google_does_the_work_only_for_the_first_account(anna, shared, link, drive):
+    anna.store(shared=shared.at + "/exec")
+    anna.step("run", "setup.html", "document.querySelector('#cloud button').click()")
+    allow_script(anna, "ben", "yes")
+    anna.step("wait", "setup.html", "return document.querySelector('#cloud .say').textContent.startsWith('Google does this only for the first account of this browser, and that is ben@example.com.')")
+
+    # Later somebody else is the first one, and the script would put the file into the Drive of Ben.
+    anna.store(url=shared.at + "/exec", account="anna@example.com")
+    anna.click(link)
+    anna.choose("google")
+    anna.says("but leave the browser open")
+    anna.step("wait", "popup.html", f"return {ROW} === 'big.zip 1.43 MB in Google Drive Open'")
+    assert sent(drive) == [("anna", SHA)]
+
+    drive.first = False
+    anna.step("run", "setup.html", "document.querySelector('#google button').click()")
+    anna.step("wait", "setup.html", "return document.querySelector('#cloud .about').textContent.endsWith('Here you use another one.') && !document.querySelector('#cloud button').checkVisibility()")
+
+
+@in_parts
+def test_turning_it_off_again(anna, shared, link, drive):
+    anna.store(shared=shared.at + "/exec")
+    anna.step("run", "setup.html", "document.querySelector('#cloud button').click()")
+    allow_script(anna, "anna", "yes")
+    anna.step("wait", "setup.html", "return document.querySelector('#cloud button').textContent === 'Turn off'")
+    anna.click(link)
+    anna.choose("google")
+    anna.says("On its way to Google Drive")
+    anna.step("gone", "ask.html")
     assert json.loads(shared.tell("/store"))["people"]["anna"] != []
 
-    chrome.step("run", "background.js", "chrome.runtime.openOptionsPage()")
-    chrome.step("wait", "setup.html", "return !document.getElementById('leave').hidden")
-    chrome.step("run", "setup.html", "document.getElementById('leave').click()")
-    chrome.step("wait", "setup.html", "return document.getElementById('said').textContent === 'Ferry is disconnected. Your files stay in your Drive.'")
+    anna.step("run", "setup.html", "document.querySelector('#cloud button').click()")
+    anna.step("wait", "setup.html", "return document.querySelector('#cloud .say').textContent.startsWith('Google has given the permission back')")
     assert (json.loads(shared.tell("/store"))["people"]["anna"], drive.sessions) == ([], {})
-    assert chrome.step("run", "setup.html", "return [document.getElementById('leave').hidden, document.getElementById('allow').textContent]") == [True, "Connect Google"]
-    assert chrome.step("run", "background.js", "return [await chrome.action.getBadgeText({}), await chrome.alarms.getAll()]") == ["", []]
-    chrome.click(link)
-    assert chrome.saved("big.zip") == DATA
+    assert anna.step("run", "background.js", "return [await chrome.action.getBadgeText({}), await chrome.alarms.getAll()]") == ["", []]
+    anna.click(link)
+    anna.choose("google")
+    anna.says("but leave the browser open")
 
 
 def test_signed_out_of_google(chrome, shared):
@@ -493,7 +534,6 @@ def test_signed_out_of_google(chrome, shared):
 
 
 # ---- Large files for this computer, in several parts at once
-in_parts = pytest.mark.parametrize("chrome", [("everywhere",)], indirect=True, ids=["in parts"])
 ROW = "document.querySelector('#files li')?.innerText.replace(/\\s+/g, ' ')"
 ALONE = "return !(await chrome.runtime.getContexts({ contextTypes: ['OFFSCREEN_DOCUMENT'] })).length"  # the page that does the work has closed
 LEFT = "const all = []; for await (const name of (await navigator.storage.getDirectory()).keys()) all.push(name); return [...all, ...Object.keys(localStorage)]"
@@ -685,73 +725,266 @@ def test_chrome_alone_if_there_is_little_space(chrome, link, site, big):
     assert chrome.saved("big.zip") == big and asked(site) == []
 
 
-# ---- OneDrive for somebody who has no Google account
+# ---- This computer hands the files over
 FILES = "return [...document.querySelectorAll('#files li')].map((one) => one.innerText.replace(/\\s+/g, ' '))"
+DRIVES = ("google", "onedrive")
+NAMES = {"google": "Google Drive", "onedrive": "OneDrive"}
+
+
+def sent(drive, name: str = "big.zip") -> list:
+    return [(file["owner"], hashlib.sha256(file["data"]).hexdigest()) for file in drive.files.values() if file["name"] == name]
+
+
+def folders(drive) -> list:
+    return [file for file in drive.files.values() if file["name"] == "Ferry"]
 
 
 @pytest.fixture
-def alone(chrome, microsoft):
-    chrome.store(fast=False, microsoft={"app": "the-app", "login": microsoft.at + "/login/", "drive": microsoft.at + "/drive/"})
-    chrome.step("wait", "setup.html", "return !!document.getElementById('version')?.textContent")  # its buttons work now
-    chrome.step("run", "setup.html", "document.getElementById('microsoft').click()")
-    chrome.step("wait", "setup.html", "return document.getElementById('where').textContent.includes('in the OneDrive of anna@example.com. Without Google')")
+def known(chrome, drive, microsoft):
+    """An extension that knows the stand-ins, with the settings and the list open. Nothing is connected."""
+    chrome.store(
+        fast=False,
+        drive={"app": "the-client", "login": drive.at + "/login", "back": drive.at + "/connect/", "api": drive.at + "/"},
+        microsoft={"app": "the-app", "login": microsoft.at + "/login/", "drive": microsoft.at + "/drive/"},
+    )
     chrome.step("run", "background.js", "await chrome.tabs.create({ url: 'popup.html' })")
     return chrome
 
 
+@pytest.fixture
+def anna(known, drive):
+    """Signed in to Google."""
+    connect(known, "google", "in the Drive of anna@example.com. This computer")
+    assert (drive.page["prompt"], drive.page["scope"]) == ("select_account", "https://www.googleapis.com/auth/drive.file")
+    return known
+
+
+@pytest.fixture
+def ben(known, microsoft):
+    """Signed in to Microsoft."""
+    microsoft.who = "ben@example.com"
+    connect(known, "onedrive", "in the OneDrive of ben@example.com. This computer")
+    return known
+
+
 @in_parts
-def test_onedrive_without_google(alone, link, site, big, microsoft):
+@pytest.mark.parametrize("on", [(), ("google",), ("onedrive",), DRIVES], ids=lambda on: "+".join(on) or "nothing")
+def test_only_what_is_connected_shows_up(known, link, drive, microsoft, on):
+    """In the settings, behind the icon and in the question. Each drive has an account of its own."""
+    microsoft.who = "ben@example.com"
+    whose = {"google": "anna@example.com", "onedrive": "ben@example.com"}
+    for to in on:
+        connect(known, to, f"Drive of {whose[to]}. This computer")
+    if not on:
+        known.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+        known.step("wait", "setup.html", "return document.getElementById('rule')?.textContent === 'No drive is connected yet, so all downloads go to this computer, as always.'")
+    rows = [row for row in known.step("run", "setup.html", OPTIONS)]
+    assert [row.split("All")[0] for row in rows[1:-1]] == [NAMES[to] for to in on] and len(rows) == (len(on) + 2 if on else 0)
+    known.step("run", "popup.html", "setTimeout(() => location.reload())")
+    known.step("wait", "popup.html", f"return document.getElementById('connect').checkVisibility() === {json.dumps(not on)} && document.getElementById('to').options.length === {len(on) + 1 if on else 0}")
+    assert known.step("run", "popup.html", "return [...document.getElementById('where').options].slice(1).map((one) => one.textContent)") == ([*(NAMES[to] for to in on), "This computer"] if on else [])
+    assert known.step("run", "popup.html", "return [document.getElementById('say').checkVisibility(), document.getElementById('new').checkVisibility()]") == [False, bool(on)]
+
+    known.click(link)
+    if not on:
+        assert known.saved("big.zip") == DATA
+        return
+    known.step("wait", "ask.html", "return document.getElementById('file').textContent !== ''")
+    way = "This computer hands it over, so leave the browser open"
+    assert known.step("run", "ask.html", OPTIONS) == ["This computer1Uses your internet connection, as always", *(f"{NAMES[to]}{i}{whose[to]}. {way}" for i, to in enumerate(on, 2))]
+    known.step("run", "ask.html", f"setTimeout(() => dispatchEvent(new KeyboardEvent('keydown', {{ key: '{len(on) + 1}' }})))")  # the last one
+    known.step("wait", "popup.html", f"return {ROW} === 'big.zip 1.43 MB in {NAMES[on[-1]]} Open'")
+    assert (sent(drive), [file["sha256"] for file in microsoft.files.values()]) == (([("anna", SHA)], []) if on[-1] == "google" else ([], [SHA]))
+
+
+@in_parts
+def test_google_drive_without_the_script(anna, link, site, big, drive):
     site.speed = 1_500_000
-    alone.click(link)
-    alone.choose("onedrive")
-    alone.says("On its way to OneDrive. You can close this window, but leave the browser open.")
-    alone.step("wait", "popup.html", f"return {ROW}?.includes('% of 38.1 MB fetched for OneDrive in 8 parts')")
-    alone.step("wait", "popup.html", f"return {ROW} === 'big.zip 38.1 MB in OneDrive Open'")
-    assert [(file["path"], file["sha256"]) for file in microsoft.files.values()] == [("big.zip", hashlib.sha256(big).hexdigest())]
-    assert alone.step("run", "background.js", "return Object.keys(await chrome.notifications.getAll())") == ["https://onedrive.live.com/M!0"]
-    alone.step("wait", "background.js", ALONE)
-    assert alone.items() == [] and alone.step("files") == [] and len(alone.step("run", "setup.html", LEFT)) == 1  # the line in the list
+    anna.click(link)
+    anna.choose("google")
+    anna.says("On its way to Google Drive. You can close this window, but leave the browser open.")
+    anna.step("wait", "popup.html", f"return {ROW}?.includes('% of 38.1 MB fetched for Google Drive in 8 parts')")
+    anna.step("wait", "popup.html", f"return {ROW} === 'big.zip 38.1 MB in Google Drive Open'")
+    (file,) = [file for file in drive.files.values() if file["name"] == "big.zip"]
+    assert (file["owner"], hashlib.sha256(file["data"]).hexdigest()) == ("anna", hashlib.sha256(big).hexdigest())
+    assert [folder["id"] for folder in folders(drive)] == file["parents"]
+    assert anna.step("run", "background.js", "return Object.keys(await chrome.notifications.getAll())") == [f"https://drive.google.com/file/d/{file['id']}/view"]
+    assert "token-of" not in anna.step("run", "background.js", "return JSON.stringify(await chrome.storage.local.get(null))")  # the login is not on the disk
+    anna.step("wait", "background.js", ALONE)
+    assert anna.items() == [] and anna.step("files") == [] and len(anna.step("run", "setup.html", LEFT)) == 1  # the line in the list
 
 
 @in_parts
-def test_every_file_for_onedrive_without_google(alone, link, site, big, microsoft):
+def test_two_files_at_once_make_one_folder(anna, link, site, drive):
+    anna.store(where="google")
+    for name in "cde":
+        site.files[f"/{name}.zip"] = DATA
+    for name in "cde":
+        anna.click(link.replace("big", name))
+    anna.step("wait", "popup.html", "return document.getElementById('more').textContent === 'View all 3 downloads'")
+    anna.step("wait", "background.js", ALONE)
+    assert [sent(drive, f"{name}.zip") for name in "cde"] == [[("anna", SHA)]] * 3 and len(folders(drive)) == 1
+
+
+@in_parts
+def test_another_google_account(anna, link, drive):
+    drive.who = "ben"
+    connect(anna, "google", "in the Drive of ben@example.com. This computer")
+    anna.click(link)
+    anna.choose("google")
+    anna.step("wait", "popup.html", f"return {ROW} === 'big.zip 1.43 MB in Google Drive Open'")
+    assert sent(drive) == [("ben", SHA)]
+
+
+@in_parts
+def test_a_login_at_google_that_ends(anna, link, site, drive):
+    forget = "await chrome.storage.session.remove('google')"  # the browser was closed
+    anna.step("run", "background.js", forget)
+    anna.click(link)
+    anna.choose("google")
+    anna.step("wait", "popup.html", f"return {ROW} === 'big.zip 1.43 MB in Google Drive Open'")
+    assert (drive.page["prompt"], drive.page["login_hint"], sent(drive)) == ("none", "anna@example.com", [("anna", SHA)])
+    anna.step("gone", "ask.html")
+
+    drive.who = "ben"  # Anna has signed out of Google, and somebody else is there now
+    anna.step("run", "background.js", forget)
+    site.files["/c.zip"] = DATA
+    anna.click(link.replace("big", "c"))
+    anna.choose("google")
+    anna.says("Your login at Google has ended. Open the settings of Ferry and sign in again")
+    anna.choose("computer")
+    assert anna.saved("c.zip") == DATA and sent(drive, "c.zip") == []
+    anna.step("run", "setup.html", "setTimeout(() => location.reload())")
+    anna.step("wait", "setup.html", "return document.querySelector('#google button').textContent === 'Sign in again' && document.querySelector('#google .say').textContent === 'Your login at Google has ended. Sign in again'")
+    connect(anna, "google", "in the Drive of ben@example.com. This computer")
+    assert anna.step("run", "setup.html", "return document.querySelector('#google button').textContent") == "Use another account"
+
+
+@in_parts
+def test_without_the_permission_of_google(known, drive):
+    drive.refuses = "access_denied"
+    known.step("run", "background.js", "chrome.runtime.openOptionsPage()")
+    known.step("wait", "setup.html", "return !!document.getElementById('version')?.textContent")
+    known.step("run", "setup.html", "document.querySelector('#google button').click()")
+    known.step("wait", "setup.html", "return document.querySelector('#google .say').textContent === 'Ferry does not have your permission at Google' && !document.querySelector('#google .ok').checkVisibility()")
+
+
+@in_parts
+def test_disconnecting_google(anna, link):
+    anna.store(where="google")
+    anna.step("run", "setup.html", "document.querySelector('#google .row button:last-child').click()")
+    anna.step("wait", "setup.html", "return document.querySelector('#google .say').textContent === 'This browser has forgotten the account. Your files stay in Google Drive.'")
+    assert anna.step("run", "background.js", "const { google, where } = await chrome.storage.local.get(null); return [google, where, await chrome.storage.session.get('google')]") == ["", "ask", {}]
+    anna.click(link)
+    assert anna.saved("big.zip") == DATA
+
+
+@in_parts
+def test_onedrive_without_google(ben, link, site, big, microsoft):
+    site.speed = 1_500_000
+    ben.click(link)
+    ben.choose("onedrive")
+    ben.says("On its way to OneDrive. You can close this window, but leave the browser open.")
+    ben.step("wait", "popup.html", f"return {ROW}?.includes('% of 38.1 MB fetched for OneDrive in 8 parts')")
+    ben.step("wait", "popup.html", f"return {ROW} === 'big.zip 38.1 MB in OneDrive Open'")
+    assert [(file["path"], file["sha256"]) for file in microsoft.files.values()] == [("big.zip", hashlib.sha256(big).hexdigest())]
+    assert ben.step("run", "background.js", "return Object.keys(await chrome.notifications.getAll())") == ["https://onedrive.live.com/M!0"]
+    ben.step("wait", "background.js", ALONE)
+    assert ben.items() == [] and ben.step("files") == [] and len(ben.step("run", "setup.html", LEFT)) == 1  # the line in the list
+
+
+@pytest.fixture(params=DRIVES)
+def both(request, known, microsoft):
+    """Signed in to one of the drives. The tests with it show that both work the same way."""
+    to = request.param
+    microsoft.who = "anna@example.com"
+    connect(known, to, "Drive of anna@example.com. This computer")
+    return known, to, NAMES[to]
+
+
+def hashes(to: str, drive, microsoft) -> list:
+    files = [file for file in drive.files.values() if file["name"] != "Ferry"]
+    return [hashlib.sha256(file["data"]).hexdigest() for file in files] if to == "google" else [file["sha256"] for file in microsoft.files.values()]
+
+
+@in_parts
+def test_every_file_goes_to_the_drive(both, link, site, big, drive, microsoft):
+    chrome, to, name = both
     site.parts = False
     site.files["/small.zip"] = DATA
-    alone.store(where="onedrive")
-    for name in ("big.zip", "small.zip"):
-        alone.click(link.replace("big.zip", name))
-        alone.step("wait", "popup.html", f"return {ROW}?.startsWith('{name} ') && {ROW}.endsWith(' in OneDrive Open')")
-    code = f"document.getElementById('url').value = {json.dumps(link.replace('big', 'small'))}; document.getElementById('to').value = 'onedrive'; document.querySelector('.new button').click()"
-    alone.step("run", "popup.html", code)
-    alone.step("wait", "popup.html", "return document.getElementById('more').textContent === 'View all 3 downloads'")
-    alone.step("wait", "background.js", ALONE)
-    assert [(file["name"], file["size"]) for file in microsoft.files.values()] == [("big.zip", len(big)), ("small.zip", len(DATA)), ("small.zip", len(DATA))]
-    assert alone.items() == []
+    chrome.store(where=to)
+    for file in ("big.zip", "small.zip"):
+        chrome.click(link.replace("big.zip", file))
+        chrome.step("wait", "popup.html", f"return {ROW}?.startsWith('{file} ') && {ROW}.endsWith(' in {name} Open')")
+    chrome.step("run", "popup.html", "setTimeout(() => location.reload())")
+    chrome.step("wait", "popup.html", "return document.getElementById('to').options.length === 2")
+    code = f"document.getElementById('url').value = {json.dumps(link.replace('big', 'small'))}; document.getElementById('to').value = '{to}'; document.querySelector('.new button').click()"
+    chrome.step("run", "popup.html", code)
+    chrome.step("wait", "popup.html", "return document.getElementById('more').textContent === 'View all 3 downloads' && document.getElementById('say').hidden")
+    chrome.step("wait", "background.js", ALONE)
+    assert hashes(to, drive, microsoft) == [hashlib.sha256(big).hexdigest(), SHA, SHA] and chrome.items() == []
 
 
 @in_parts
-def test_trouble_with_onedrive(alone, link, site, microsoft):
-    microsoft.space = 1000
-    alone.click(link)
-    alone.choose("onedrive")
-    alone.step("wait", "popup.html", f"return {ROW} === 'big.zip Stopped at 100% of 1.43 MB fetched for OneDrive: Your OneDrive has less space left than the file needs Resume Cancel'")
-    microsoft.space = 10**9
-    microsoft.trouble = [(503, [], b""), (500, [], b"")]
-    alone.step("run", "popup.html", "document.querySelector('#files button').click()")
-    alone.step("wait", "popup.html", f"return {ROW} === 'big.zip 1.43 MB in OneDrive Open'", time=30000)
-    assert [file["sha256"] for file in microsoft.files.values()] == [SHA]
+def test_a_site_that_does_not_tell_the_size_with_a_drive(both, link, site, drive, microsoft):
+    chrome, to, name = both
+    site.tells = False
+    chrome.store(where=to)
+    chrome.click(link)
+    chrome.step("wait", "popup.html", f"return {ROW} === 'big.zip 1.43 MB in {name} Open'")
+    assert hashes(to, drive, microsoft) == [SHA]
 
 
 @in_parts
-def test_onedrive_goes_on_after_the_browser_was_closed(alone, link, site, big, microsoft):
-    alone.click(link)
-    alone.choose("onedrive")
-    alone.step("wait", "setup.html", "return JSON.parse(Object.values(localStorage)[0] ?? null)?.up > 10000000")
-    microsoft.trouble = [(503, [], b"")] * 9
-    alone.step("run", "background.js", "await chrome.offscreen.closeDocument()")
-    microsoft.trouble.clear()
-    before, sent = len(site.asked), len(microsoft.puts)
-    alone.step("run", "background.js", "await chrome.runtime.sendMessage({ part: 'look' }).catch(() => {}); await chrome.offscreen.createDocument({ url: 'parts.html', reasons: ['BLOBS'], justification: 'a test' }).catch(() => {})")
-    alone.step("wait", "popup.html", f"return {ROW} === 'big.zip 38.1 MB in OneDrive Open'")
-    assert len(site.asked) == before and microsoft.puts[sent][0] >= 10_000_000  # only what was missing
-    assert [file["sha256"] for file in microsoft.files.values()] == [hashlib.sha256(big).hexdigest()]
+def test_a_full_drive(both, link, drive, microsoft):
+    """The question says so before anything is fetched."""
+    chrome, to, name = both
+    microsoft.space, drive.quota = 1000, {"limit": "5000000", "usage": "4000000"}
+    chrome.click(link)
+    chrome.choose(to)
+    chrome.says(f"This did not work: Your {name} has less space left than the file needs. You can still save it on this computer.")
+    chrome.choose("computer")
+    assert chrome.saved("big.zip") == DATA
+
+
+@in_parts
+def test_trouble_with_a_drive(both, link, site, big, drive, microsoft):
+    chrome, to, name = both
+    where = drive if to == "google" else microsoft
+    where.trouble = [(503, [], b""), (500, [], b""), (404, [], b"")]
+    chrome.click(link)
+    chrome.choose(to)
+    chrome.step("wait", "popup.html", f"return {ROW} === 'big.zip 38.1 MB in {name} Open'", time=30000)
+    assert hashes(to, drive, microsoft) == [hashlib.sha256(big).hexdigest()] and where.trouble == []
+
+
+@in_parts
+def test_cancel_on_the_way_to_a_drive(both, link, site, big, drive, microsoft):
+    chrome, to, _ = both
+    where = drive if to == "google" else microsoft
+    site.speed = 1_000_000
+    chrome.click(link)
+    chrome.choose(to)
+    chrome.step("wait", "popup.html", f"return {ROW}?.endsWith('Pause Cancel')")
+    assert len(where.sessions) == 1
+    chrome.step("run", "popup.html", "[...document.querySelectorAll('#files button')].at(-1).click()")
+    chrome.step("wait", "popup.html", LEFT + ".length === 0")
+    chrome.step("run", "popup.html", "await new Promise((done) => setTimeout(done, 300))")
+    assert where.sessions == {} and hashes(to, drive, microsoft) == []
+
+
+@in_parts
+def test_goes_on_after_the_browser_was_closed(both, link, site, big, drive, microsoft):
+    chrome, to, name = both
+    where = drive if to == "google" else microsoft
+    chrome.click(link)
+    chrome.choose(to)
+    chrome.step("wait", "setup.html", "return JSON.parse(Object.values(localStorage)[0] ?? null)?.up > 10000000")
+    where.trouble = [(503, [], b"")] * 9
+    chrome.step("run", "background.js", "await chrome.offscreen.closeDocument()")
+    where.trouble.clear()
+    before, already = len(site.asked), len(where.puts)
+    chrome.step("run", "background.js", "await chrome.runtime.sendMessage({ part: 'look' }).catch(() => {}); await chrome.offscreen.createDocument({ url: 'parts.html', reasons: ['BLOBS'], justification: 'a test' }).catch(() => {})")
+    chrome.step("wait", "popup.html", f"return {ROW} === 'big.zip 38.1 MB in {name} Open'")
+    assert len(site.asked) == before and where.puts[already][0] >= 10_000_000  # only what was missing
+    assert hashes(to, drive, microsoft) == [hashlib.sha256(big).hexdigest()]
