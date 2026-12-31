@@ -70,9 +70,14 @@ The page of a Kaggle dataset works too, and arrives as one zip file.
 
 Click a download button, as always. The extension asks where the file should go: this computer, Google Drive or OneDrive? If you choose a drive, your browser fetches the file and hands it over, and the file does not end up in your folder for downloads. You can also choose one place for all downloads, and then it does not ask. The [page of the extension](https://massnaijaz.xyz/ferry/extension/) shows its windows and answers the usual questions.
 
+**Microsoft Edge:** add [Ferry from the store](https://microsoftedge.microsoft.com/addons/detail/dmeafcdchjldbcpdflimjopibmpiiijb).
+
+**Google Chrome:** the Chrome Web Store is still checking Ferry. For now you install it by hand:
+
 1. [Download this repository](https://github.com/massna-ijaz/ferry/archive/refs/heads/main.zip) and unpack it.
-2. Open `chrome://extensions`, or `edge://extensions` in Microsoft Edge, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
-3. The settings open. Press “Connect Google” or “Connect Microsoft”, choose your account and give your permission.
+2. Open `chrome://extensions`, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
+
+Then the settings open. Press “Connect Google” or “Connect Microsoft”, choose your account and give your permission.
 
 That is all. There is nothing to paste, and Python is not needed. You need only one of the two drives, and each can be any account of yours, also another one than in your browser. Only the drives that you have connected show up. As long as there is none, all downloads go to the computer as usual, without a question. Small files can stay on the computer too: choose 10 or 100 MB as the limit.
 
