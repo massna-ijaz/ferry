@@ -68,7 +68,7 @@ The page of a Kaggle dataset works too, and arrives as one zip file.
 
 ## Send downloads from Chrome to Google Drive or OneDrive
 
-Click a download button, as always. The extension asks where the file should go: this computer, Google Drive or OneDrive? If you choose a drive, your browser fetches the file and hands it over, and the file does not end up in your folder for downloads. You can also choose one place for all downloads, and then it does not ask.
+Click a download button, as always. The extension asks where the file should go: this computer, Google Drive or OneDrive? If you choose a drive, your browser fetches the file and hands it over, and the file does not end up in your folder for downloads. You can also choose one place for all downloads, and then it does not ask. The [page of the extension](https://massnaijaz.xyz/ferry/extension/) shows its windows and answers the usual questions.
 
 1. [Download this repository](https://github.com/massna-ijaz/ferry/archive/refs/heads/main.zip) and unpack it.
 2. Open `chrome://extensions`, or `edge://extensions` in Microsoft Edge, turn on Developer mode, choose Load unpacked and pick the folder `extension`.
@@ -154,11 +154,11 @@ The site has to send files in parts (HTTP range requests). If it cannot, Ferry m
 
 On 30 December 2026 I ran Ferry against the real Google and the real OneDrive. The command sent files of up to 119 MB from Hugging Face, Kaggle and GitHub, and the script alone the larger ones above. In a real Chrome on Linux, the extension handed over downloads from Hugging Face and GitHub.
 
-In my own Chrome on Windows, I let Google do the work for both drives. Then I downloaded [a file of 119 MB](https://huggingface.co/openai-community/gpt2/blob/main/64-8bits.tflite) twice. The first one was in my Google Drive after 43 seconds, with the SHA-256 that Hugging Face gives. The second one was in my OneDrive after 55 seconds, in its full size.
+In my own Chrome on Windows, I let Google do the work for both drives. Then I downloaded [a file of 119 MB](https://huggingface.co/openai-community/gpt2/blob/main/64-8bits.tflite) twice. The first one was in my Google Drive after 43 seconds, with the SHA-256 that Hugging Face gives. The second one was in my OneDrive after 55 seconds, in its full size. On 31 December 2026, the browser itself also handed a download over to Google Drive there.
 
 The automatic tests use the extension in Chrome on Windows and in Microsoft Edge on Linux, with stand-ins for the sites, Google and Microsoft. The faster downloads to this computer also brought a file of 79 MB from PyPI, in Chrome on Linux.
 
-Three things are still open. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. The same goes for files that the browser itself hands over to a drive. And so far only I have let Google do the work in the extension, with the account that owns the script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
+Three things are still open. The command has run on Windows only in the automatic tests, with stand-ins for Google and Microsoft. The same goes for files that the browser itself hands over to OneDrive. And so far only I have let Google do the work in the extension, with the account that owns the script. If something goes wrong on your computer, please [open an issue](https://github.com/massna-ijaz/ferry/issues).
 
 ### What else can do this?
 
