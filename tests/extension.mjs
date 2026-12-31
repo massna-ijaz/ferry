@@ -86,6 +86,7 @@ const steps = {
   run: ({ part, code }) => run(part, code),
   // Waits until code gives something that counts as true.
   wait: ({ part, code, time }) => until(() => run(part, code, time).catch((error) => { if (/closed|destroyed|vain|navigated|not found|properties of null/i.test(error.message)) return false; throw error; }), `${part}: ${code}`, time),
+  there: ({ part }) => until(() => [...targets.values()].some(({ url }) => url.includes(part)), part),
   gone: ({ part }) => until(() => ![...targets.values()].some(({ url }) => url.includes(part)), `the end of ${part}`),
   picture: async ({ part, file, width, height, dark }) => {
     await run(part, 'return 1');

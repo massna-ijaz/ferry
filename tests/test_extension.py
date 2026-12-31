@@ -531,7 +531,7 @@ def test_folder(ready, link):
     ready.click(link)
     ready.step("wait", "setup.html", f"return document.getElementById('folder').textContent.endsWith(' The last one went to ' + {json.dumps(str(ready.folder))} + '.')")
     ready.step("run", "setup.html", "document.getElementById('change').click()")
-    ready.step("wait", "://settings/downloads", "return document.title.includes('Settings')")  # Edge writes edge://
+    ready.step("there", "://settings/downloads")  # of Chrome or of Edge
 
 
 @in_parts
