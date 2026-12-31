@@ -235,7 +235,7 @@ def test_link_that_only_works_after_the_redirect(ready, link, site, boat):
 @in_parts
 def test_onedrive(ready, link, microsoft, google, site):
     ready.store(fast=False, microsoft={"app": "the-app", "login": microsoft.at + "/login/", "drive": microsoft.at + "/drive/"})
-    assert ready.step("run", "background.js", "return chrome.identity.getRedirectURL()") == "https://gjhknjfjckamfdnagmlmmkgacomebpji.chromiumapp.org/"  # Microsoft knows only this one
+    assert ready.step("run", "background.js", "return chrome.identity.getRedirectURL()") == "https://dbnahgjkkpgkdmnjecpgfbfmjgekalfj.chromiumapp.org/"  # Microsoft knows only this one
     connect(ready, "onedrive", "in the OneDrive of anna@example.com. Google fetches")
     assert microsoft.page["prompt"] == "select_account"  # the browser may be signed in with another one
     ready.click(link)
